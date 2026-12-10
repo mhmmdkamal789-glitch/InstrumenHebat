@@ -1,0 +1,41 @@
+{
+  "id": "./",
+  "name": "Perbandingan Sensor Cahaya: Photodioda vs LDR",
+  "short_name": "Sensor Cahaya",
+  "description": "Dashboard perbandingan sensor photodioda dan LDR serta kontrol lampu smarthome ESP32 lewat MQTT.",
+  "lang": "id",
+  "dir": "ltr",
+  "start_url": "./index.html?source=pwa",
+  "scope": "./",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "orientation": "any",
+  "background_color": "#04070d",
+  "theme_color": "#04070d",
+  "categories": ["utilities", "productivity"],
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    {
+      "name": "Nyalakan lampu",
+      "short_name": "Lampu nyala",
+      "url": "./index.html?cmd=ON",
+      "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Matikan lampu",
+      "short_name": "Lampu mati",
+      "url": "./index.html?cmd=OFF",
+      "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Mode otomatis",
+      "short_name": "Otomatis",
+      "url": "./index.html?cmd=AUTO",
+      "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    }
+  ]
+}

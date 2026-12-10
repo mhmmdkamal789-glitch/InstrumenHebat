@@ -1,0 +1,607 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#04070d">
+<meta name="description" content="Dashboard perbandingan sensor photodioda dan LDR serta kontrol lampu smarthome ESP32 lewat MQTT.">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" type="image/png" sizes="48x48" href="icons/favicon-48.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Sensor Cahaya">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Perbandingan Sensor Cahaya | Photodioda vs LDR</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Chakra+Petch:wght@500;600;700&display=swap" rel="stylesheet">
+<script src="vendor/mqtt.min.js"></script>
+<style>
+  :root {
+    color-scheme: dark;
+    --void:#04070d; --night:#08111f; --panel:#0a1630; --panel2:#0e1f40; --edge:#1b3a6e;
+    --blue:#2f7bff; --cyan:#3fd8ff; --indigo:#8a9bff; --ice:#d4e8ff; --muted:#7f95b8;
+    --amber:#ffb454; --bad:#ff5c7a;
+    --disp:'Chakra Petch','Segoe UI',sans-serif; --body:'Barlow','Segoe UI',system-ui,sans-serif;
+  }
+  * { box-sizing:border-box; }
+  html { background:var(--void); }
+  body { margin:0; font-family:var(--body); color:var(--ice); background:linear-gradient(#04070d, #050b17 600px); min-height:100vh; }
+  button, input, select { font:inherit; color:inherit; }
+  :focus-visible { outline:2px solid var(--cyan); outline-offset:2px; }
+
+  /* ---------- hero ---------- */
+  .hero { position:relative; height:calc(320px + env(safe-area-inset-top, 0px)); overflow:hidden; border-bottom:1px solid var(--edge); }
+  #city { position:absolute; inset:0; width:100%; height:100%; display:block; }
+  .top { position:absolute; inset:0 0 auto 0; display:flex; justify-content:space-between; align-items:flex-start; gap:16px; flex-wrap:wrap;
+         padding:calc(22px + env(safe-area-inset-top, 0px)) clamp(16px,4vw,48px) 22px; background:linear-gradient(rgba(4,7,13,.85), rgba(4,7,13,0)); }
+  .top h1 { margin:0; font:700 clamp(22px,3.4vw,34px)/1.1 var(--disp); letter-spacing:.01em; }
+  .top p { margin:6px 0 0; color:var(--muted); font-size:15px; }
+  .status { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+  .pill { display:inline-flex; align-items:center; gap:8px; padding:5px 12px; border-radius:99px; background:rgba(10,22,48,.75); border:1px solid var(--edge); font-size:13px; backdrop-filter:blur(6px); }
+  .pill i { width:8px; height:8px; border-radius:50%; background:var(--muted); }
+  .pill.ok i { background:var(--cyan); box-shadow:0 0 8px var(--cyan); }
+  .pill.warn i { background:var(--amber); }
+  .pill.bad i { background:var(--bad); }
+  .ghost { background:rgba(10,22,48,.75); border:1px solid var(--edge); padding:5px 14px; border-radius:3px; cursor:pointer; font-size:13px; }
+  .ghost:hover { border-color:var(--blue); }
+  .ghost[hidden] { display:none; }
+  #btnInstall { border-color:var(--blue); color:var(--cyan); }
+
+  /* ---------- layout ---------- */
+  main { max-width:1280px; margin:0 auto; padding:22px clamp(16px,4vw,32px) calc(48px + env(safe-area-inset-bottom, 0px)); display:grid; gap:16px;
+         grid-template-columns:minmax(0,2fr) minmax(0,1fr); }
+  @media (max-width:900px) { main { grid-template-columns:1fr; } }
+
+  .panel { position:relative; background:linear-gradient(160deg, var(--panel2), var(--panel) 55%); padding:18px 20px 20px;
+           clip-path:polygon(0 0, calc(100% - 16px) 0, 100% 16px, 100% 100%, 16px 100%, 0 calc(100% - 16px));
+           box-shadow:inset 0 0 0 1px var(--edge); }
+  .panel::before, .panel::after { content:""; position:absolute; width:16px; height:16px; pointer-events:none;
+           background:linear-gradient(var(--a), transparent calc(50% - .75px), var(--edge) calc(50% - .75px), var(--edge) calc(50% + .75px), transparent calc(50% + .75px)); }
+  .panel::before { top:0; right:0; --a:to bottom left; }
+  .panel::after { bottom:0; left:0; --a:to bottom left; }
+  .panel h2 { margin:0 0 14px; font:600 17px/1.2 var(--disp); }
+  .span2 { grid-column:1 / -1; }
+  @media (max-width:900px) { .span2 { grid-column:auto; } }
+
+  /* ---------- chart ---------- */
+  .legend { display:flex; gap:22px; flex-wrap:wrap; margin:-4px 0 10px; }
+  .k { display:flex; align-items:baseline; gap:8px; font-size:14px; color:var(--muted); }
+  .k i { width:18px; height:3px; align-self:center; background:currentColor; }
+  .k.ldr i { background:repeating-linear-gradient(90deg,currentColor 0 6px,transparent 6px 9px); }
+  .k b { font:700 26px/1 var(--disp); font-variant-numeric:tabular-nums; }
+  .k.pd { color:var(--cyan); } .k.ldr { color:var(--indigo); }
+  .k small { color:var(--muted); font-size:13px; }
+  .chartbox { position:relative; }
+  #chart { width:100%; height:280px; display:block; touch-action:pan-y; }
+  #tip { position:absolute; pointer-events:none; display:none; background:rgba(4,7,13,.92); border:1px solid var(--edge); padding:6px 10px; font-size:13px; line-height:1.5; white-space:nowrap; }
+
+  /* ---------- controls ---------- */
+  .lamp { display:flex; align-items:center; gap:14px; margin-bottom:16px; }
+  .bulb { width:44px; height:44px; flex:none; fill:#16294d; transition:fill .4s, filter .4s; }
+  .bulb.on { fill:var(--amber); filter:drop-shadow(0 0 10px rgba(255,180,84,.7)); }
+  .lamp b { display:block; font:600 20px/1.2 var(--disp); }
+  .lamp span { color:var(--muted); font-size:14px; }
+  .seg { display:grid; grid-auto-flow:column; grid-auto-columns:1fr; border:1px solid var(--edge); }
+  .seg button { background:transparent; border:0; padding:9px 6px; cursor:pointer; font-weight:500; }
+  .seg button + button { border-left:1px solid var(--edge); }
+  .seg button:hover { background:rgba(47,123,255,.12); }
+  .seg button.active { background:var(--blue); color:#fff; }
+  .sub { margin:18px 0 8px; color:var(--muted); font-size:14px; }
+  .rng { display:flex; justify-content:space-between; font-size:14px; margin-top:12px; }
+  .rng b { font-family:var(--disp); font-variant-numeric:tabular-nums; }
+  input[type=range] { -webkit-appearance:none; appearance:none; width:100%; height:20px; background:transparent; margin:2px 0 0; cursor:pointer; }
+  input[type=range]::-webkit-slider-runnable-track { height:3px; background:linear-gradient(90deg,var(--blue) var(--p,30%),#1b2f55 var(--p,30%)); }
+  input[type=range]::-webkit-slider-thumb { -webkit-appearance:none; width:14px; height:14px; margin-top:-5.5px; background:var(--ice); border:2px solid var(--blue); transform:rotate(45deg); }
+  input[type=range]::-moz-range-track { height:3px; background:#1b2f55; }
+  input[type=range]::-moz-range-progress { height:3px; background:var(--blue); }
+  input[type=range]::-moz-range-thumb { width:10px; height:10px; background:var(--ice); border:2px solid var(--blue); border-radius:0; transform:rotate(45deg); }
+  .btn { background:var(--blue); border:0; color:#fff; padding:9px 18px; cursor:pointer; font-weight:600; border-radius:3px; }
+  .btn:hover { background:#4a8dff; }
+  .btn.line { background:transparent; border:1px solid var(--edge); color:var(--ice); font-weight:500; }
+  .btn.line:hover { border-color:var(--blue); }
+
+  /* ---------- stats ---------- */
+  table { width:100%; border-collapse:collapse; font-size:15px; }
+  th, td { padding:9px 6px; text-align:right; border-bottom:1px solid rgba(27,58,110,.6); font-variant-numeric:tabular-nums; }
+  th:first-child, td:first-child { text-align:left; color:var(--muted); font-weight:400; }
+  th { font:600 15px var(--disp); }
+  th.pd { color:var(--cyan); } th.ldr { color:var(--indigo); }
+  tr:last-child td { border-bottom:0; }
+  .verdict { margin:14px 0 0; padding:12px 14px; background:rgba(47,123,255,.1); border-left:3px solid var(--blue); font-size:15px; line-height:1.5; }
+  .row { display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
+  .muted { color:var(--muted); }
+
+  /* ---------- dialog ---------- */
+  dialog { background:var(--panel); color:var(--ice); border:1px solid var(--edge); padding:22px; width:min(440px, calc(100vw - 32px)); }
+  dialog::backdrop { background:rgba(2,4,9,.75); backdrop-filter:blur(3px); }
+  dialog h2 { margin:0 0 14px; font:600 18px var(--disp); }
+  dialog label { display:block; margin:12px 0 4px; font-size:14px; color:var(--muted); }
+  dialog input { width:100%; padding:9px 10px; background:var(--void); border:1px solid var(--edge); }
+  dialog .row { margin-top:18px; justify-content:flex-end; }
+
+  @media (prefers-reduced-motion:reduce) { * { transition:none !important; } }
+</style>
+</head>
+<body>
+
+<section class="hero">
+  <canvas id="city" aria-label="Ilustrasi kota: jendela gedung menyala saat cahaya sekitar redup"></canvas>
+  <header class="top">
+    <div>
+      <h1>Perbandingan Sensor Cahaya</h1>
+      <p>Photodioda dan LDR pada ESP32</p>
+    </div>
+    <div class="status">
+      <span class="pill" id="connPill"><i></i><span>Broker terputus</span></span>
+      <span class="pill" id="devPill"><i></i><span>ESP32 belum terdeteksi</span></span>
+      <button class="ghost" id="btnInstall" hidden>Pasang aplikasi</button>
+      <button class="ghost" id="btnSettings">Pengaturan broker</button>
+    </div>
+  </header>
+</section>
+
+<main>
+  <section class="panel">
+    <h2>Intensitas cahaya</h2>
+    <div class="legend">
+      <div class="k pd"><i></i>Photodioda <b id="pdNow">--</b><small>%</small></div>
+      <div class="k ldr"><i></i>LDR <b id="ldrNow">--</b><small>%</small></div>
+    </div>
+    <div class="chartbox">
+      <canvas id="chart"></canvas>
+      <div id="tip"></div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>Lampu rumah</h2>
+    <div class="lamp">
+      <svg class="bulb" id="bulb" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a7 7 0 0 0-4 12.7V17a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1v-2.3A7 7 0 0 0 12 2zM9 20h6v1.2a.8.8 0 0 1-.8.8H9.8a.8.8 0 0 1-.8-.8z"/></svg>
+      <div><b id="lampText">Belum ada data</b><span id="modeText">Mode: -</span></div>
+    </div>
+    <div class="seg" id="cmdSeg">
+      <button data-cmd="ON">Nyala</button>
+      <button data-cmd="OFF">Mati</button>
+      <button data-cmd="AUTO">Otomatis</button>
+    </div>
+
+    <p class="sub">Sensor acuan mode otomatis</p>
+    <div class="seg" id="srcSeg">
+      <button data-src="ldr">LDR</button>
+      <button data-src="photodiode">Photodioda</button>
+    </div>
+    <div class="rng"><span>Lampu nyala jika cahaya di bawah</span><b><span id="thVal">30</span>%</b></div>
+    <input type="range" id="threshold" min="0" max="100" value="30">
+    <div class="rng"><span>Histeresis</span><b><span id="hyVal">5</span>%</b></div>
+    <input type="range" id="hysteresis" min="0" max="30" value="5">
+    <div style="margin-top:16px"><button class="btn" id="btnCfg">Terapkan ke ESP32</button></div>
+  </section>
+
+  <section class="panel">
+    <h2>Statistik perbandingan</h2>
+    <table>
+      <tr><th></th><th class="pd">Photodioda</th><th class="ldr">LDR</th></tr>
+      <tr><td>Tegangan (mV)</td><td id="pdMv">-</td><td id="ldrMv">-</td></tr>
+      <tr><td>Cahaya (%)</td><td id="pdPct">-</td><td id="ldrPct">-</td></tr>
+      <tr><td>Noise sesaat (%)</td><td id="pdSd">-</td><td id="ldrSd">-</td></tr>
+      <tr><td>Terendah (%)</td><td id="pdMin">-</td><td id="ldrMin">-</td></tr>
+      <tr><td>Tertinggi (%)</td><td id="pdMax">-</td><td id="ldrMax">-</td></tr>
+    </table>
+    <p class="verdict" id="verdict">Menunggu data dari ESP32. Kesimpulan muncul setelah 10 pembacaan.</p>
+  </section>
+
+  <section class="panel">
+    <h2>Data untuk laporan</h2>
+    <p class="muted" style="margin:0 0 14px">Tercatat <b id="logCount" style="color:var(--ice)">0</b> pembacaan sejak halaman dibuka.</p>
+    <div class="row">
+      <button class="btn" id="btnCsv">Unduh CSV</button>
+      <button class="btn line" id="btnClear">Hapus log</button>
+    </div>
+  </section>
+</main>
+
+<dialog id="dlg">
+  <h2>Pengaturan broker</h2>
+  <label for="broker">Alamat broker (WebSocket)</label>
+  <input id="broker" type="text" value="wss://broker.hivemq.com:8884/mqtt">
+  <label for="base">Base topic (sama dengan BASE di firmware)</label>
+  <input id="base" type="text" value="smarthome/lab1">
+  <label for="user">Username (opsional)</label>
+  <input id="user" type="text" autocomplete="off">
+  <label for="pass">Password (opsional)</label>
+  <input id="pass" type="password" autocomplete="off">
+  <div class="row">
+    <button class="btn line" id="btnClose">Tutup</button>
+    <button class="btn" id="btnConnect">Hubungkan</button>
+  </div>
+</dialog>
+
+<script>
+const $ = id => document.getElementById(id);
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const f1 = n => Number(n).toLocaleString('id-ID', { maximumFractionDigits: 1 });
+const f2 = n => Number(n).toLocaleString('id-ID', { maximumFractionDigits: 2 });
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/* ================= state ================= */
+const MAX = 300;
+const hist = [], logRows = [];
+let sdN = 0, sdPd = 0, sdLdr = 0, sumDiff = 0;
+let cfg = { source: 'ldr', threshold: 30, hysteresis: 5 };
+let relay = '?', mode = '?';
+let client = null, base = '', hoverIdx = -1;
+
+/* ================= settings ================= */
+const KEY = 'cyber-light-dashboard';
+try {
+  const s = JSON.parse(localStorage.getItem(KEY) || '{}');
+  ['broker', 'base', 'user'].forEach(k => { if (s[k]) $(k).value = s[k]; });
+} catch (e) {}
+
+function saveSettings() {
+  try { localStorage.setItem(KEY, JSON.stringify({ broker: $('broker').value, base: $('base').value, user: $('user').value })); } catch (e) {}
+}
+$('btnSettings').onclick = () => $('dlg').showModal();
+$('btnClose').onclick = () => $('dlg').close();
+$('btnConnect').onclick = () => { saveSettings(); $('dlg').close(); connect(); };
+
+/* ================= MQTT ================= */
+function setPill(id, cls, text) { const p = $(id); p.className = 'pill ' + cls; p.lastElementChild.textContent = text; }
+
+function connect() {
+  if (client) { client.end(true); client = null; }
+  base = $('base').value.trim().replace(/\/+$/, '');
+  setPill('connPill', 'warn', 'Menghubungkan ke broker');
+  setPill('devPill', '', 'ESP32 belum terdeteksi');
+  const opt = { clientId: 'web-' + Math.random().toString(16).slice(2, 10), reconnectPeriod: 3000 };
+  if ($('user').value) { opt.username = $('user').value; opt.password = $('pass').value; }
+  client = mqtt.connect($('broker').value.trim(), opt);
+  client.on('connect', () => { setPill('connPill', 'ok', 'Broker terhubung'); client.subscribe(base + '/#'); runPendingCmd(); });
+  client.on('close',   () => setPill('connPill', 'bad', 'Broker terputus'));
+  client.on('error',   e => { console.error(e); setPill('connPill', 'bad', 'Gagal terhubung'); });
+  client.on('message', onMessage);
+}
+
+function pub(sub, payload) {
+  if (!client || !client.connected) { setPill('connPill', 'bad', 'Belum terhubung ke broker'); return; }
+  client.publish(base + '/' + sub, payload);
+}
+
+function onMessage(topic, buf) {
+  const msg = buf.toString();
+  const sub = topic.slice(base.length + 1);
+  if (sub === 'sensor/data') {
+    try { handleData(JSON.parse(msg)); } catch (e) { console.error(e); }
+  } else if (sub === 'relay/state') {
+    relay = msg; renderControls();
+  } else if (sub === 'mode/state') {
+    mode = msg; renderControls();
+  } else if (sub === 'status') {
+    setPill('devPill', msg === 'online' ? 'ok' : 'bad', msg === 'online' ? 'ESP32 online' : 'ESP32 offline');
+  } else if (sub === 'config/state') {
+    try { cfg = JSON.parse(msg); renderControls(); drawChart(); } catch (e) {}
+  }
+}
+
+/* ================= controls ================= */
+document.querySelectorAll('#cmdSeg button').forEach(b => b.onclick = () => pub('relay/set', b.dataset.cmd));
+document.querySelectorAll('#srcSeg button').forEach(b => b.onclick = () => { cfg.source = b.dataset.src; renderControls(); });
+$('threshold').oninput = e => { cfg.threshold = +e.target.value; renderControls(); drawChart(); };
+$('hysteresis').oninput = e => { cfg.hysteresis = +e.target.value; renderControls(); drawChart(); };
+$('btnCfg').onclick = () => pub('config/set', JSON.stringify(cfg));
+
+function renderControls() {
+  const on = relay === 'ON';
+  $('bulb').classList.toggle('on', on);
+  $('lampText').textContent = relay === '?' ? 'Belum ada data' : (on ? 'Lampu menyala' : 'Lampu mati');
+  $('modeText').textContent = mode === '?' ? 'Mode: -' : (mode === 'AUTO' ? 'Mode otomatis' : 'Mode manual');
+  document.querySelectorAll('#cmdSeg button').forEach(b => {
+    const c = b.dataset.cmd;
+    b.classList.toggle('active', mode === 'AUTO' ? c === 'AUTO' : c === relay);
+  });
+  document.querySelectorAll('#srcSeg button').forEach(b => b.classList.toggle('active', b.dataset.src === cfg.source));
+  $('threshold').value = cfg.threshold; $('thVal').textContent = cfg.threshold;
+  $('hysteresis').value = cfg.hysteresis; $('hyVal').textContent = cfg.hysteresis;
+  $('threshold').style.setProperty('--p', cfg.threshold + '%');
+  $('hysteresis').style.setProperty('--p', (cfg.hysteresis / 30 * 100) + '%');
+  setLamp(on);
+}
+
+/* ================= data ================= */
+function handleData(d) {
+  const p = d.photodiode, l = d.ldr;
+  if (d.relay) relay = d.relay;
+  if (d.mode) mode = d.mode;
+
+  hist.push({ t: Date.now(), pd: p.pct, ldr: l.pct });
+  if (hist.length > MAX) hist.shift();
+  logRows.push([new Date().toISOString(), p.mv, p.pct, p.sd, l.mv, l.pct, l.sd, d.relay, d.mode].join(','));
+  sdN++; sdPd += p.sd; sdLdr += l.sd; sumDiff += Math.abs(p.pct - l.pct);
+
+  $('logCount').textContent = logRows.length;
+  $('pdNow').textContent = f1(p.pct);  $('ldrNow').textContent = f1(l.pct);
+  $('pdMv').textContent = p.mv;        $('ldrMv').textContent = l.mv;
+  $('pdPct').textContent = f1(p.pct);  $('ldrPct').textContent = f1(l.pct);
+  $('pdSd').textContent = f2(p.sd);    $('ldrSd').textContent = f2(l.sd);
+  $('pdMin').textContent = f1(p.min);  $('ldrMin').textContent = f1(l.min);
+  $('pdMax').textContent = f1(p.max);  $('ldrMax').textContent = f1(l.max);
+
+  renderVerdict();
+  renderControls();
+  setLight((p.pct + l.pct) / 2);
+  drawChart();
+}
+
+function pearson(a, b) {
+  const n = a.length; if (n < 3) return null;
+  const ma = a.reduce((s, v) => s + v, 0) / n, mb = b.reduce((s, v) => s + v, 0) / n;
+  let num = 0, da = 0, db = 0;
+  for (let i = 0; i < n; i++) { num += (a[i] - ma) * (b[i] - mb); da += (a[i] - ma) ** 2; db += (b[i] - mb) ** 2; }
+  const den = Math.sqrt(da * db);
+  return den === 0 ? null : num / den;
+}
+
+function renderVerdict() {
+  if (sdN < 10) return;
+  const a = sdPd / sdN, b = sdLdr / sdN;
+  const best = a <= b ? 'Photodioda' : 'LDR';
+  const r = pearson(hist.map(h => h.pd), hist.map(h => h.ldr));
+  $('verdict').textContent =
+    `${best} lebih stabil: noise rata-rata ${f2(Math.min(a, b))}% dibanding ${f2(Math.max(a, b))}%. ` +
+    `Selisih pembacaan rata-rata ${f1(sumDiff / sdN)}%` + (r === null ? '.' : `, korelasi kedua sensor ${f2(r)}.`);
+}
+
+$('btnCsv').onclick = () => {
+  const head = 'waktu,pd_mv,pd_persen,pd_noise,ldr_mv,ldr_persen,ldr_noise,relay,mode\n';
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([head + logRows.join('\n')], { type: 'text/csv' }));
+  a.download = 'perbandingan_sensor_cahaya.csv'; a.click();
+};
+$('btnClear').onclick = () => {
+  logRows.length = 0; hist.length = 0; sdN = 0; sdPd = 0; sdLdr = 0; sumDiff = 0;
+  $('logCount').textContent = 0;
+  $('verdict').textContent = 'Log dihapus. Kesimpulan muncul lagi setelah 10 pembacaan.';
+  drawChart();
+};
+
+/* ================= chart ================= */
+const chart = $('chart'), tip = $('tip');
+const C = { pd: '#3fd8ff', ldr: '#8a9bff', grid: '#16284a', txt: '#7f95b8', amber: '#ffb454' };
+
+function drawChart() {
+  const dpr = window.devicePixelRatio || 1;
+  const W = chart.clientWidth, H = chart.clientHeight;
+  chart.width = W * dpr; chart.height = H * dpr;
+  const g = chart.getContext('2d'); g.scale(dpr, dpr);
+  const L = 34, R = 10, T = 8, B = 24, pw = W - L - R, ph = H - T - B;
+  const X = i => L + pw * ((MAX - hist.length + i) / (MAX - 1));
+  const Y = v => T + ph * (1 - v / 100);
+
+  g.font = '12px Barlow, sans-serif';
+  g.lineWidth = 1;
+  for (let v = 0; v <= 100; v += 25) {
+    g.strokeStyle = C.grid; g.beginPath(); g.moveTo(L, Y(v) + .5); g.lineTo(W - R, Y(v) + .5); g.stroke();
+    g.fillStyle = C.txt; g.textAlign = 'right'; g.fillText(v, L - 6, Y(v) + 4);
+  }
+  g.textAlign = 'left'; g.fillText('5 menit lalu', L, H - 6);
+  g.textAlign = 'right'; g.fillText('sekarang', W - R, H - 6);
+
+  // zona ambang lampu
+  const t0 = cfg.threshold, t1 = clamp(cfg.threshold + cfg.hysteresis, 0, 100);
+  g.fillStyle = 'rgba(255,180,84,.08)'; g.fillRect(L, Y(t1), pw, Y(t0) - Y(t1));
+  g.strokeStyle = 'rgba(255,180,84,.7)'; g.setLineDash([5, 4]);
+  g.beginPath(); g.moveTo(L, Y(t0)); g.lineTo(W - R, Y(t0)); g.stroke(); g.setLineDash([]);
+  g.fillStyle = C.amber; g.textAlign = 'left'; g.fillText('ambang lampu', L + 6, Y(t0) - 5);
+
+  const series = (key, color, dash) => {
+    if (hist.length < 2) return;
+    g.save();
+    g.strokeStyle = color; g.lineWidth = 2; g.lineJoin = 'round';
+    g.shadowColor = color; g.shadowBlur = 8; g.setLineDash(dash);
+    g.beginPath();
+    hist.forEach((h, i) => i ? g.lineTo(X(i), Y(h[key])) : g.moveTo(X(i), Y(h[key])));
+    g.stroke(); g.restore();
+  };
+  series('ldr', C.ldr, [7, 4]);
+  series('pd', C.pd, []);
+
+  if (hoverIdx >= 0 && hoverIdx < hist.length) {
+    const h = hist[hoverIdx], x = X(hoverIdx);
+    g.strokeStyle = 'rgba(212,232,255,.4)'; g.beginPath(); g.moveTo(x, T); g.lineTo(x, T + ph); g.stroke();
+    [['pd', C.pd], ['ldr', C.ldr]].forEach(([k, c]) => { g.fillStyle = c; g.fillRect(x - 3, Y(h[k]) - 3, 6, 6); });
+    const time = new Date(h.t).toLocaleTimeString('id-ID');
+    tip.innerHTML = `${time}<br><span style="color:${C.pd}">Photodioda ${f1(h.pd)}%</span><br><span style="color:${C.ldr}">LDR ${f1(h.ldr)}%</span>`;
+    tip.style.display = 'block';
+    tip.style.left = Math.min(x + 12, W - tip.offsetWidth - 4) + 'px';
+    tip.style.top = '8px';
+  } else tip.style.display = 'none';
+}
+
+chart.addEventListener('pointermove', e => {
+  const r = chart.getBoundingClientRect(), L = 34, R = 10, pw = r.width - L - R;
+  const raw = Math.round(((e.clientX - r.left - L) / pw) * (MAX - 1)) - (MAX - hist.length);
+  hoverIdx = raw >= 0 && raw < hist.length ? raw : -1;
+  drawChart();
+});
+chart.addEventListener('pointerleave', () => { hoverIdx = -1; drawChart(); });
+
+/* ================= kota ================= */
+const city = $('city');
+let bld = [], stars = [], house = null;
+let lightNow = 55, lightTarget = 55, lampNow = 0, lampTarget = 0, raf = 0;
+
+const rng = seed => () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296;
+const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+const mix = (a, b, t) => { const A = rgb(a), B = rgb(b); return `rgb(${A.map((v, i) => Math.round(v + (B[i] - v) * t)).join(',')})`; };
+
+function buildCity(w, h) {
+  const r = rng(11);
+  bld = []; stars = [];
+  for (let i = 0; i < 70; i++) stars.push({ x: r() * w, y: r() * h * .5, s: r() * 1.3 + .4, t: r() });
+  const layers = [
+    { k: 0, hMin: .30, hMax: .56, wMin: 34, wMax: 72, cw: 5, ch: 7, ww: 2, wh: 3 },
+    { k: 1, hMin: .22, hMax: .46, wMin: 30, wMax: 66, cw: 6, ch: 8, ww: 3, wh: 4 },
+    { k: 2, hMin: .12, hMax: .34, wMin: 36, wMax: 84, cw: 7, ch: 9, ww: 3, wh: 5 }
+  ];
+  layers.forEach(l => {
+    let x = -20 + r() * 20;
+    while (x < w + 20) {
+      const bw = l.wMin + r() * (l.wMax - l.wMin), bh = h * (l.hMin + r() * (l.hMax - l.hMin));
+      const b = { k: l.k, x, w: bw, h: bh, l, wins: [], neon: null };
+      const cols = Math.floor((bw - 8) / l.cw), rows = Math.floor((bh - 14) / l.ch);
+      for (let c = 0; c < cols; c++) for (let q = 0; q < rows; q++)
+        if (r() < .78) b.wins.push({ c, r: q, t: r(), warm: r() < .1 });
+      if (l.k === 2 && r() < .3) b.neon = { y: bh * (.2 + r() * .5), col: r() < .5 ? '#3fd8ff' : '#2f7bff' };
+      bld.push(b);
+      x += bw + (l.k === 2 ? 2 + r() * 8 : r() * 6 - 2);
+    }
+  });
+  const hw = 104, hx = Math.max(10, w * .62);
+  bld = bld.filter(b => !(b.k === 2 && b.x + b.w > hx - 8 && b.x < hx + hw + 8));
+  house = { x: hx, w: hw, h: h * .17 };
+}
+
+function drawCity() {
+  const dpr = window.devicePixelRatio || 1;
+  const w = city.clientWidth, h = city.clientHeight;
+  if (city.width !== Math.round(w * dpr) || city.height !== Math.round(h * dpr)) {
+    city.width = Math.round(w * dpr); city.height = Math.round(h * dpr);
+    buildCity(w, h);
+  }
+  const g = city.getContext('2d');
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const bright = lightNow / 100, dark = 1 - bright, base = h - 12;
+
+  const sky = g.createLinearGradient(0, 0, 0, h);
+  sky.addColorStop(0, mix('#02050b', '#0d2a55', bright * .8));
+  sky.addColorStop(1, mix('#07183a', '#2a63b8', bright));
+  g.fillStyle = sky; g.fillRect(0, 0, w, h);
+
+  stars.forEach(s => {
+    g.globalAlpha = clamp(dark * 1.2 - s.t * .3, 0, .85);
+    g.fillStyle = '#cfe6ff'; g.fillRect(s.x, s.y, s.s, s.s);
+  });
+  g.globalAlpha = 1;
+
+  const wallA = ['#071226', '#0a1a34', '#0c2040'], wallB = ['#0c2147', '#12306a', '#17407f'];
+  const litCol = ['#4aa8ff', '#7cc4ff', '#bfe3ff'], litAlpha = [.55, .8, .95];
+
+  bld.forEach(b => {
+    const y = base - b.h;
+    g.fillStyle = mix(wallA[b.k], wallB[b.k], bright * .5);
+    g.fillRect(b.x, y, b.w, b.h);
+    g.fillStyle = 'rgba(80,150,255,.28)'; g.fillRect(b.x, y, b.w, 1);
+
+    const l = b.l;
+    b.wins.forEach(wn => {
+      const wx = b.x + 4 + wn.c * l.cw, wy = y + 8 + wn.r * l.ch;
+      const a = clamp((dark - wn.t) * 5, 0, 1);
+      if (a > 0) {
+        g.globalAlpha = a * litAlpha[b.k];
+        g.fillStyle = wn.warm ? '#ffc46b' : litCol[b.k];
+      } else {
+        g.globalAlpha = .6;
+        g.fillStyle = '#0b1b38';
+      }
+      g.fillRect(wx, wy, l.ww, l.wh);
+    });
+    g.globalAlpha = 1;
+
+    if (b.neon) {
+      g.save(); g.shadowColor = b.neon.col; g.shadowBlur = 10; g.fillStyle = b.neon.col;
+      g.globalAlpha = .35 + dark * .6;
+      g.fillRect(b.x + 3, y + b.neon.y, 2, 22);
+      g.restore();
+    }
+  });
+
+  // rumah dengan lampu pintar
+  const hx = house.x, hy = base - house.h;
+  g.fillStyle = mix('#0c2040', '#17407f', bright * .5);
+  g.fillRect(hx, hy, house.w, house.h);
+  g.beginPath(); g.moveTo(hx - 6, hy); g.lineTo(hx + house.w / 2, hy - 20); g.lineTo(hx + house.w + 6, hy); g.closePath();
+  g.fillStyle = mix('#0a1a34', '#12306a', bright * .5); g.fill();
+  g.strokeStyle = 'rgba(80,150,255,.35)'; g.stroke();
+
+  const lx = hx + 16, ly = hy + 14, lw = 26, lh = 20;
+  if (lampNow > .01) {
+    const glow = g.createRadialGradient(lx + lw / 2, ly + lh / 2, 2, lx + lw / 2, ly + lh / 2, 70);
+    glow.addColorStop(0, `rgba(255,180,84,${.55 * lampNow})`);
+    glow.addColorStop(1, 'rgba(255,180,84,0)');
+    g.fillStyle = glow; g.fillRect(lx - 70, ly - 70, lw + 140, lh + 140);
+  }
+  g.fillStyle = mix('#0b1b38', '#ffb454', lampNow); g.fillRect(lx, ly, lw, lh);
+  g.fillStyle = '#0b1b38'; g.fillRect(hx + 62, hy + 14, 14, 20); g.fillRect(hx + 82, hy + 14, 10, 20);
+  g.fillStyle = 'rgba(127,149,184,.9)'; g.font = '12px Barlow, sans-serif'; g.textAlign = 'left';
+  g.fillText('rumah', hx + house.w / 2 - 17, hy - 28);
+
+  // jalan
+  g.fillStyle = '#03060c'; g.fillRect(0, base, w, 12);
+  g.fillStyle = 'rgba(63,216,255,.45)'; g.fillRect(0, base, w, 1);
+}
+
+function tick() {
+  lightNow += (lightTarget - lightNow) * .08;
+  lampNow += (lampTarget - lampNow) * .14;
+  drawCity();
+  raf = (Math.abs(lightTarget - lightNow) > .15 || Math.abs(lampTarget - lampNow) > .01) ? requestAnimationFrame(tick) : 0;
+}
+function animateCity() {
+  if (reduceMotion) { lightNow = lightTarget; lampNow = lampTarget; drawCity(); return; }
+  if (!raf) raf = requestAnimationFrame(tick);
+}
+function setLight(v) { lightTarget = clamp(v, 0, 100); animateCity(); }
+function setLamp(on) { lampTarget = on ? 1 : 0; animateCity(); }
+
+window.addEventListener('resize', () => { drawChart(); drawCity(); });
+
+
+/* ================= PWA ================= */
+let pendingCmd = null;
+(function readShortcut() {
+  const c = new URLSearchParams(location.search).get('cmd');
+  if (['ON', 'OFF', 'AUTO'].includes(c)) pendingCmd = c;
+  if (location.search) history.replaceState(null, '', location.pathname);
+})();
+function runPendingCmd() {
+  if (!pendingCmd) return;
+  const c = pendingCmd; pendingCmd = null;
+  setTimeout(() => pub('relay/set', c), 400);
+}
+
+let installEvt = null;
+window.addEventListener('beforeinstallprompt', e => {
+  e.preventDefault(); installEvt = e; $('btnInstall').hidden = false;
+});
+$('btnInstall').onclick = async () => {
+  if (!installEvt) return;
+  installEvt.prompt();
+  await installEvt.userChoice;
+  installEvt = null; $('btnInstall').hidden = true;
+};
+window.addEventListener('appinstalled', () => { $('btnInstall').hidden = true; });
+
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('sw.js').then(reg => {
+      reg.addEventListener('updatefound', () => {
+        const w = reg.installing;
+        w && w.addEventListener('statechange', () => {
+          if (w.state === 'installed' && navigator.serviceWorker.controller) w.postMessage('SKIP_WAITING');
+        });
+      });
+    }).catch(err => console.warn('Service worker gagal:', err));
+  });
+}
+
+/* ================= mulai ================= */
+renderControls();
+drawChart();
+drawCity();
+if (document.fonts) document.fonts.ready.then(() => { drawChart(); drawCity(); });
+connect();
+</script>
+</body>
+</html>
