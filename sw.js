@@ -1,6 +1,6 @@
 /* Service worker: cache shell aplikasi agar bisa dibuka offline.
  * Data sensor tetap butuh koneksi MQTT (WebSocket tidak lewat service worker). */
-const VERSION = 'v1';
+const VERSION = 'v3';
 const SHELL_CACHE = `sensor-cahaya-shell-${VERSION}`;
 const RUNTIME_CACHE = `sensor-cahaya-runtime-${VERSION}`;
 
@@ -13,12 +13,15 @@ const SHELL = [
   './icons/icon-512.png',
   './icons/icon-maskable-512.png',
   './icons/apple-touch-icon.png',
-  './icons/favicon-48.png'
+  './icons/favicon-48.png',
+  './icons/logo.svg'
 ];
 
 self.addEventListener('install', event => {
   event.waitUntil(
-    caches.open(SHELL_CACHE).then(cache => cache.addAll(SHELL)).then(() => self.skipWaiting())
+    caches.open(SHELL_CACHE)
+      .then(cache => Promise.all(SHELL.map(u => cache.add(u).catch(() => console.warn('Gagal cache:', u)))))
+      .then(() => self.skipWaiting())
   );
 });
 

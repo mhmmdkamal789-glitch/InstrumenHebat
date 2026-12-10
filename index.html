@@ -6,6 +6,7 @@
 <meta name="theme-color" content="#04070d">
 <meta name="description" content="Dashboard perbandingan sensor photodioda dan LDR serta kontrol lampu smarthome ESP32 lewat MQTT.">
 <link rel="manifest" href="manifest.json">
+<link rel="icon" type="image/svg+xml" href="icons/logo.svg">
 <link rel="icon" type="image/png" sizes="48x48" href="icons/favicon-48.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <meta name="mobile-web-app-capable" content="yes">
@@ -136,7 +137,7 @@
     <div class="status">
       <span class="pill" id="connPill"><i></i><span>Broker terputus</span></span>
       <span class="pill" id="devPill"><i></i><span>ESP32 belum terdeteksi</span></span>
-      <button class="ghost" id="btnInstall" hidden>Pasang aplikasi</button>
+      <button class="ghost" id="btnInstall">Pasang aplikasi</button>
       <button class="ghost" id="btnSettings">Pengaturan broker</button>
     </div>
   </header>
@@ -216,6 +217,17 @@
     <button class="btn line" id="btnClose">Tutup</button>
     <button class="btn" id="btnConnect">Hubungkan</button>
   </div>
+</dialog>
+
+<dialog id="dlgInstall">
+  <h2>Cara memasang aplikasi</h2>
+  <ol style="padding-left:20px;line-height:1.7;margin:0">
+    <li><b>Android (Chrome):</b> buka menu titik tiga, pilih <b>Instal aplikasi</b> atau <b>Tambahkan ke layar utama</b>.</li>
+    <li><b>iPhone (Safari):</b> ketuk tombol <b>Bagikan</b>, lalu <b>Tambah ke Layar Utama</b>.</li>
+    <li><b>Komputer (Chrome/Edge):</b> klik ikon instal di ujung kolom alamat, atau menu titik tiga lalu <b>Instal</b>.</li>
+  </ol>
+  <p class="muted" style="margin:14px 0 0;font-size:14px;line-height:1.5">Buka lewat Chrome atau Safari langsung, bukan dari browser di dalam aplikasi lain seperti WhatsApp atau Instagram. Halaman harus diakses lewat HTTPS.</p>
+  <div class="row"><button class="btn" id="btnInstallClose">Mengerti</button></div>
 </dialog>
 
 <script>
@@ -572,15 +584,19 @@ function runPendingCmd() {
 }
 
 let installEvt = null;
-window.addEventListener('beforeinstallprompt', e => {
-  e.preventDefault(); installEvt = e; $('btnInstall').hidden = false;
-});
+const isStandalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+if (isStandalone) $('btnInstall').hidden = true;
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; });
 $('btnInstall').onclick = async () => {
-  if (!installEvt) return;
-  installEvt.prompt();
-  await installEvt.userChoice;
-  installEvt = null; $('btnInstall').hidden = true;
+  if (installEvt) {
+    installEvt.prompt();
+    await installEvt.userChoice;
+    installEvt = null;
+  } else {
+    $('dlgInstall').showModal();   // iPhone/Safari atau browser yang belum menawarkan pemasangan
+  }
 };
+$('btnInstallClose').onclick = () => $('dlgInstall').close();
 window.addEventListener('appinstalled', () => { $('btnInstall').hidden = true; });
 
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
