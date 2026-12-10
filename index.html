@@ -18,6 +18,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Chakra+Petch:wght@500;600;700&display=swap" rel="stylesheet">
 <script src="vendor/mqtt.min.js"></script>
+<script src="auth-config.js"></script>
 <style>
   :root {
     color-scheme: dark;
@@ -122,10 +123,28 @@
   dialog input { width:100%; padding:9px 10px; background:var(--void); border:1px solid var(--edge); }
   dialog .row { margin-top:18px; justify-content:flex-end; }
 
+
+  /* ---------- login ---------- */
+  #gate { position:fixed; inset:0; z-index:50; display:none; place-items:center; padding:20px; background:rgba(4,7,13,.55); }
+  body.locked #gate { display:grid; }
+  body.locked .hero { height:100vh; height:100dvh; }
+  body.locked .top, body.locked main { display:none; }
+  .gate-card { width:min(380px,100%); text-align:center; padding:26px 24px 24px; background:linear-gradient(160deg, rgba(14,31,64,.97), rgba(10,22,48,.97)); }
+  .gate-card img { display:block; margin:0 auto 12px; border-radius:16px; }
+  .gate-card h2 { margin:0 0 6px; font:700 24px/1.2 var(--disp); }
+  .gate-card label.lbl { display:block; text-align:left; margin:18px 0 6px; font-size:14px; color:var(--muted); }
+  .pwrow { display:flex; gap:8px; }
+  .pwrow input { flex:1; min-width:0; padding:10px 12px; background:var(--void); border:1px solid var(--edge); font-size:16px; }
+  .gate-card .chk { display:flex; align-items:center; gap:8px; margin:14px 0 0; font-size:14px; cursor:pointer; text-align:left; }
+  .gate-card .chk input { accent-color:var(--blue); width:16px; height:16px; }
+  .gate-msg { min-height:20px; margin:12px 0; color:var(--bad); font-size:14px; }
+  .gate-card .btn { width:100%; padding:11px; }
+  .gate-card .btn:disabled { opacity:.6; cursor:wait; }
+
   @media (prefers-reduced-motion:reduce) { * { transition:none !important; } }
 </style>
 </head>
-<body>
+<body class="locked">
 
 <section class="hero">
   <canvas id="city" aria-label="Ilustrasi kota: jendela gedung menyala saat cahaya sekitar redup"></canvas>
@@ -139,9 +158,27 @@
       <span class="pill" id="devPill"><i></i><span>ESP32 belum terdeteksi</span></span>
       <button class="ghost" id="btnInstall">Pasang aplikasi</button>
       <button class="ghost" id="btnSettings">Pengaturan broker</button>
+      <button class="ghost" id="btnLock">Kunci</button>
     </div>
   </header>
 </section>
+
+<div id="gate" role="dialog" aria-modal="true" aria-labelledby="gateTitle">
+  <form class="panel gate-card" id="loginForm">
+    <img src="icons/logo.svg" alt="" width="68" height="68">
+    <h2 id="gateTitle">Sensor Cahaya</h2>
+    <p class="muted" style="margin:0">Masukkan password untuk membuka dashboard.</p>
+    <input type="text" name="username" value="dashboard" autocomplete="username" hidden>
+    <label class="lbl" for="pw">Password</label>
+    <div class="pwrow">
+      <input id="pw" type="password" autocomplete="current-password" required>
+      <button type="button" class="ghost" id="btnShowPw">Lihat</button>
+    </div>
+    <label class="chk"><input type="checkbox" id="remember"> Ingat di perangkat ini selama 30 hari</label>
+    <p class="gate-msg" id="gateMsg" role="alert"></p>
+    <button class="btn" id="btnLogin" type="submit">Masuk</button>
+  </form>
+</div>
 
 <main>
   <section class="panel">
@@ -222,7 +259,7 @@
 <dialog id="dlgInstall">
   <h2>Cara memasang aplikasi</h2>
   <ol style="padding-left:20px;line-height:1.7;margin:0">
-    <li><b>Android (Chrome):</b> buka menu titik tiga, pilih <b>Instal aplikasi</b> atau <b>Tambahkan ke layar utama</b>.</li>
+    <li><b>Android (Chrome):</b> buka menu titik tiga, lalu pilih <b>Instal aplikasi</b>. Jangan pilih <i>Tambahkan ke layar utama</i> kalau tidak ada pilihan Instal, karena itu hanya membuat pintasan.</li>
     <li><b>iPhone (Safari):</b> ketuk tombol <b>Bagikan</b>, lalu <b>Tambah ke Layar Utama</b>.</li>
     <li><b>Komputer (Chrome/Edge):</b> klik ikon instal di ujung kolom alamat, atau menu titik tiga lalu <b>Instal</b>.</li>
   </ol>
@@ -612,12 +649,92 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
   });
 }
 
+/* ================= login ================= */
+const AUTH = window.AUTH_CONFIG;
+const AUTH_KEY = 'cyber-light-auth';
+let started = false, fails = 0, lockUntil = 0;
+
+function authMsg(t) { $('gateMsg').textContent = t; }
+
+async function derive(pw) {
+  const enc = new TextEncoder();
+  const key = await crypto.subtle.importKey('raw', enc.encode(pw), 'PBKDF2', false, ['deriveBits']);
+  const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', salt: enc.encode(AUTH.salt), iterations: AUTH.iter, hash: 'SHA-256' }, key, 256);
+  return [...new Uint8Array(bits)].map(b => b.toString(16).padStart(2, '0')).join('');
+}
+
+function hasSession() {
+  if (!AUTH) return false;
+  try {
+    const raw = sessionStorage.getItem(AUTH_KEY) || localStorage.getItem(AUTH_KEY);
+    if (!raw) return false;
+    const o = JSON.parse(raw);
+    return o.h === AUTH.hash && o.exp > Date.now();
+  } catch (e) { return false; }
+}
+
+function saveSession(remember) {
+  const o = JSON.stringify({ h: AUTH.hash, exp: Date.now() + (remember ? 30 * 864e5 : 12 * 36e5) });
+  try { (remember ? localStorage : sessionStorage).setItem(AUTH_KEY, o); } catch (e) {}
+}
+
+$('btnShowPw').onclick = () => {
+  const show = $('pw').type === 'password';
+  $('pw').type = show ? 'text' : 'password';
+  $('btnShowPw').textContent = show ? 'Sembunyi' : 'Lihat';
+};
+
+$('loginForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const wait = lockUntil - Date.now();
+  if (wait > 0) return authMsg(`Terlalu banyak percobaan. Coba lagi dalam ${Math.ceil(wait / 1000)} detik.`);
+  const pw = $('pw').value;
+  if (!pw) return;
+  $('btnLogin').disabled = true; authMsg('');
+  let ok = false;
+  try { ok = (await derive(pw)) === AUTH.hash; } catch (err) { authMsg('Gagal memeriksa password di browser ini.'); }
+  $('btnLogin').disabled = false;
+  if (ok) {
+    fails = 0; saveSession($('remember').checked); $('pw').value = ''; start();
+  } else if (!$('gateMsg').textContent) {
+    fails++;
+    if (fails >= 3) lockUntil = Date.now() + Math.min(60000, 2000 * 2 ** (fails - 3));
+    $('pw').value = ''; $('pw').focus();
+    authMsg('Password salah.');
+  }
+});
+
+$('btnLock').onclick = () => {
+  try { sessionStorage.removeItem(AUTH_KEY); localStorage.removeItem(AUTH_KEY); } catch (e) {}
+  location.reload();
+};
+
 /* ================= mulai ================= */
-renderControls();
-drawChart();
-drawCity();
-if (document.fonts) document.fonts.ready.then(() => { drawChart(); drawCity(); });
-connect();
+function start() {
+  if (started) return;
+  started = true;
+  document.body.classList.remove('locked');
+  setLight(55);
+  renderControls();
+  drawChart();
+  drawCity();
+  connect();
+}
+
+if (document.fonts) document.fonts.ready.then(() => { if (started) drawChart(); drawCity(); });
+
+if (!AUTH || !(window.crypto && crypto.subtle)) {
+  authMsg(!AUTH ? 'Berkas auth-config.js tidak ditemukan. Upload berkas itu ke repository.'
+                : 'Browser ini tidak mendukung pemeriksaan password. Buka lewat HTTPS.');
+  $('btnLogin').disabled = true;
+  lightNow = lightTarget = 10; drawCity();
+} else if (hasSession()) {
+  start();
+} else {
+  lightNow = lightTarget = 10;   // kota malam saat terkunci
+  drawCity();
+  $('pw').focus();
+}
 </script>
 </body>
 </html>

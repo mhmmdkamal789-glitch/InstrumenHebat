@@ -1,6 +1,6 @@
 /* Service worker: cache shell aplikasi agar bisa dibuka offline.
  * Data sensor tetap butuh koneksi MQTT (WebSocket tidak lewat service worker). */
-const VERSION = 'v3';
+const VERSION = 'v4';
 const SHELL_CACHE = `sensor-cahaya-shell-${VERSION}`;
 const RUNTIME_CACHE = `sensor-cahaya-runtime-${VERSION}`;
 
@@ -8,6 +8,7 @@ const SHELL = [
   './',
   './index.html',
   './manifest.json',
+  './auth-config.js',
   './vendor/mqtt.min.js',
   './icons/icon-192.png',
   './icons/icon-512.png',
@@ -54,6 +55,18 @@ self.addEventListener('fetch', event => {
           return res;
         })
         .catch(() => caches.match('./index.html').then(r => r || caches.match('./')))
+    );
+    return;
+  }
+
+  // Konfigurasi password: selalu ambil yang terbaru dulu.
+  if (url.origin === self.location.origin && url.pathname.endsWith('/auth-config.js')) {
+    event.respondWith(
+      fetch(req).then(res => {
+        const copy = res.clone();
+        caches.open(SHELL_CACHE).then(c => c.put(req, copy));
+        return res;
+      }).catch(() => caches.match(req))
     );
     return;
   }
