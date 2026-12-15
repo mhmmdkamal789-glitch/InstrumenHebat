@@ -1,6 +1,6 @@
 /* Service worker: cache shell aplikasi agar bisa dibuka offline.
  * Data sensor tetap butuh koneksi MQTT (WebSocket tidak lewat service worker). */
-const VERSION = 'v4';
+const VERSION = 'v7';
 const SHELL_CACHE = `sensor-cahaya-shell-${VERSION}`;
 const RUNTIME_CACHE = `sensor-cahaya-runtime-${VERSION}`;
 

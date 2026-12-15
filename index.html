@@ -74,6 +74,9 @@
   .k.ldr i { background:repeating-linear-gradient(90deg,currentColor 0 6px,transparent 6px 9px); }
   .k b { font:700 26px/1 var(--disp); font-variant-numeric:tabular-nums; }
   .k.pd { color:var(--cyan); } .k.ldr { color:var(--indigo); }
+  .k.lx { color:var(--amber); } .k.lx small { color:var(--muted); }
+  .numin { display:flex; flex-direction:column; gap:6px; font-size:14px; color:var(--muted); }
+  .numin input { width:170px; padding:10px 12px; background:var(--void); border:1px solid var(--edge); color:var(--ice); font-size:16px; }
   .k small { color:var(--muted); font-size:13px; }
   .chartbox { position:relative; }
   #chart { width:100%; height:280px; display:block; touch-action:pan-y; }
@@ -184,8 +187,9 @@
   <section class="panel">
     <h2>Intensitas cahaya</h2>
     <div class="legend">
-      <div class="k pd"><i></i>Photodioda <b id="pdNow">--</b><small>%</small></div>
-      <div class="k ldr"><i></i>LDR <b id="ldrNow">--</b><small>%</small></div>
+      <div class="k pd"><i></i>Photodioda <b id="pdNow">--</b><small>%</small><small id="pdResNow"></small></div>
+      <div class="k ldr"><i></i>LDR <b id="ldrNow">--</b><small>%</small><small id="ldrResNow"></small></div>
+      <div class="k lx" title="Rata-rata estimasi lux dari kedua sensor">Intensitas <b id="luxNow">--</b><small>lux (estimasi)</small></div>
     </div>
     <div class="chartbox">
       <canvas id="chart"></canvas>
@@ -223,6 +227,8 @@
       <tr><th></th><th class="pd">Photodioda</th><th class="ldr">LDR</th></tr>
       <tr><td>Tegangan (mV)</td><td id="pdMv">-</td><td id="ldrMv">-</td></tr>
       <tr><td>Cahaya (%)</td><td id="pdPct">-</td><td id="ldrPct">-</td></tr>
+      <tr><td>Estimasi intensitas (lux)</td><td id="pdLux">-</td><td id="ldrLux">-</td></tr>
+      <tr><td>Resistansi sensor (estimasi)</td><td id="pdRes">-</td><td id="ldrRes">-</td></tr>
       <tr><td>Noise sesaat (%)</td><td id="pdSd">-</td><td id="ldrSd">-</td></tr>
       <tr><td>Terendah (%)</td><td id="pdMin">-</td><td id="ldrMin">-</td></tr>
       <tr><td>Tertinggi (%)</td><td id="pdMax">-</td><td id="ldrMax">-</td></tr>
@@ -237,6 +243,50 @@
       <button class="btn" id="btnCsv">Unduh CSV</button>
       <button class="btn line" id="btnClear">Hapus log</button>
     </div>
+  </section>
+  <section class="panel span2">
+    <h2>Kalibrasi sensor</h2>
+    <p class="muted" style="margin:0 0 12px;line-height:1.5">Setiap modul punya karakter berbeda, jadi kalibrasi dulu agar kedua sensor sama-sama membaca 0% saat gelap dan 100% saat terang. Hasilnya tersimpan di ESP32.</p>
+    <ol class="muted" style="margin:0 0 14px;padding-left:20px;line-height:1.7">
+      <li>Tutup kedua sensor sampai gelap (misalnya tutup dengan tangan atau kardus), lalu tekan <b style="color:var(--ice)">Simpan kondisi gelap</b>.</li>
+      <li>Sinari kedua sensor dengan cahaya terang (senter HP dari dekat), lalu tekan <b style="color:var(--ice)">Simpan kondisi terang</b>.</li>
+    </ol>
+    <div class="row" style="margin-bottom:14px">
+      <button class="btn line" data-cal="dark">Simpan kondisi gelap</button>
+      <button class="btn line" data-cal="bright">Simpan kondisi terang</button>
+      <button class="btn line" data-cal="reset">Reset kalibrasi</button>
+    </div>
+    <table>
+      <tr><th></th><th class="pd">Photodioda</th><th class="ldr">LDR</th></tr>
+      <tr><td>Tegangan saat gelap (mV)</td><td id="calPdDark">-</td><td id="calLdrDark">-</td></tr>
+      <tr><td>Tegangan saat terang (mV)</td><td id="calPdBright">-</td><td id="calLdrBright">-</td></tr>
+    </table>
+    <p class="verdict" id="calNote">Menunggu data kalibrasi dari ESP32.</p>
+  </section>
+  <section class="panel span2">
+    <h2>Skala lux (estimasi)</h2>
+    <p class="muted" style="margin:0 0 12px;line-height:1.5">Modul LDR dan photodioda bukan lux meter, jadi angka lux di dashboard adalah <b style="color:var(--ice)">estimasi</b> dari persen cahaya. Agar mendekati kenyataan, ukur cahaya di dekat sensor dengan lux meter (misalnya aplikasi lux di HP) lalu isi di sini.</p>
+    <ol class="muted" style="margin:0 0 14px;padding-left:20px;line-height:1.7">
+      <li>Lakukan dulu kalibrasi gelap dan terang di panel Kalibrasi sensor.</li>
+      <li>Pada kondisi gelap yang sama, ukur lux dengan alat referensi dan isi <b style="color:var(--ice)">Lux saat gelap</b>.</li>
+      <li>Pada kondisi terang yang sama, ukur lux dan isi <b style="color:var(--ice)">Lux saat terang</b>, lalu simpan.</li>
+    </ol>
+    <div class="row" style="align-items:flex-end;margin-bottom:14px">
+      <label class="numin">Lux saat gelap<input type="number" id="luxDarkIn" min="0.1" step="any" value="1" inputmode="decimal"></label>
+      <label class="numin">Lux saat terang<input type="number" id="luxBrightIn" min="1" step="any" value="1000" inputmode="decimal"></label>
+      <button class="btn line" id="btnLux">Simpan skala lux</button>
+    </div>
+    <p class="verdict" id="luxNote">Menunggu data skala lux dari ESP32. Jika tidak muncul, firmware ESP32 belum versi yang mendukung lux.</p>
+  </section>
+  <section class="panel span2">
+    <h2>Resistansi sensor (estimasi)</h2>
+    <p class="muted" style="margin:0 0 12px;line-height:1.5">Modul sensor berisi pembagi tegangan: sensor dan sebuah <b style="color:var(--ice)">resistor tetap</b>. Resistansi sensor dihitung dari tegangan keluaran (AO) dan nilai resistor tetap itu, jadi hasilnya hanya sebagus nilai yang Anda isi di sini. Pada kebanyakan modul nilainya 10 kΩ (tertulis <i>103</i> pada resistor kecil di modul). Photodioda ditampilkan sebagai resistansi ekuivalen, bukan sifat aslinya.</p>
+    <div class="row" style="align-items:flex-end;margin-bottom:14px">
+      <label class="numin">Resistor tetap photodioda (kΩ)<input type="number" id="rPdIn" min="0.1" max="10000" step="any" value="10" inputmode="decimal"></label>
+      <label class="numin">Resistor tetap LDR (kΩ)<input type="number" id="rLdrIn" min="0.1" max="10000" step="any" value="10" inputmode="decimal"></label>
+      <button class="btn line" id="btnRes">Simpan</button>
+    </div>
+    <p class="verdict" id="resNote">Menunggu data dari ESP32. Jika tidak muncul, firmware ESP32 belum versi yang mendukung resistansi.</p>
   </section>
 </main>
 
@@ -267,11 +317,27 @@
   <div class="row"><button class="btn" id="btnInstallClose">Mengerti</button></div>
 </dialog>
 
+<dialog id="dlgDevice">
+  <h2>ESP32 belum terdeteksi</h2>
+  <p class="muted" style="margin:0 0 10px;line-height:1.5">Dashboard menunggu pesan <b>online</b> dari ESP32 di topik berikut:</p>
+  <p id="devTopic" style="margin:0 0 14px;padding:8px 10px;background:var(--void);border:1px solid var(--edge);word-break:break-all;font-size:14px"></p>
+  <ol style="padding-left:20px;line-height:1.7;margin:0">
+    <li>ESP32 sudah menyala dan firmware sudah di-upload.</li>
+    <li>Buka Serial Monitor (115200). Harus muncul <i>WiFi terhubung</i> dan <i>MQTT ... berhasil</i>.</li>
+    <li><b>BASE</b> di firmware harus sama persis dengan Base topic di Pengaturan broker (huruf besar-kecil juga).</li>
+    <li>Pakai WiFi <b>2,4 GHz</b>. ESP32 tidak bisa 5 GHz.</li>
+    <li>Broker harus sama. Firmware memakai <i>broker.hivemq.com</i> port 1883, dashboard memakai <i>wss://broker.hivemq.com:8884/mqtt</i>.</li>
+  </ol>
+  <div class="row"><button class="btn" id="btnDevClose">Mengerti</button></div>
+</dialog>
+
 <script>
 const $ = id => document.getElementById(id);
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const f1 = n => Number(n).toLocaleString('id-ID', { maximumFractionDigits: 1 });
 const f2 = n => Number(n).toLocaleString('id-ID', { maximumFractionDigits: 2 });
+const fOhm = v => (v === undefined || v === null || isNaN(v)) ? '-' : (v >= 1e6 ? f2(v / 1e6) + ' MΩ' : (v >= 1000 ? f1(v / 1000) + ' kΩ' : Math.round(v) + ' Ω'));
+const fLux = v => (v === undefined || v === null || isNaN(v)) ? '-' : (v < 10 ? f1(v) : Math.round(v).toLocaleString('id-ID'));
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /* ================= state ================= */
@@ -281,6 +347,7 @@ let sdN = 0, sdPd = 0, sdLdr = 0, sumDiff = 0;
 let cfg = { source: 'ldr', threshold: 30, hysteresis: 5 };
 let relay = '?', mode = '?';
 let client = null, base = '', hoverIdx = -1;
+let devSeen = false, devTimer = 0;
 
 /* ================= settings ================= */
 const KEY = 'cyber-light-dashboard';
@@ -304,10 +371,15 @@ function connect() {
   base = $('base').value.trim().replace(/\/+$/, '');
   setPill('connPill', 'warn', 'Menghubungkan ke broker');
   setPill('devPill', '', 'ESP32 belum terdeteksi');
+  devSeen = false; clearTimeout(devTimer);
   const opt = { clientId: 'web-' + Math.random().toString(16).slice(2, 10), reconnectPeriod: 3000 };
   if ($('user').value) { opt.username = $('user').value; opt.password = $('pass').value; }
   client = mqtt.connect($('broker').value.trim(), opt);
-  client.on('connect', () => { setPill('connPill', 'ok', 'Broker terhubung'); client.subscribe(base + '/#'); runPendingCmd(); });
+  client.on('connect', () => {
+    setPill('connPill', 'ok', 'Broker terhubung'); client.subscribe(base + '/#'); runPendingCmd();
+    clearTimeout(devTimer);
+    devTimer = setTimeout(() => { if (!devSeen) setPill('devPill', 'warn', 'ESP32 belum terdeteksi (ketuk untuk bantuan)'); }, 8000);
+  });
   client.on('close',   () => setPill('connPill', 'bad', 'Broker terputus'));
   client.on('error',   e => { console.error(e); setPill('connPill', 'bad', 'Gagal terhubung'); });
   client.on('message', onMessage);
@@ -322,12 +394,20 @@ function onMessage(topic, buf) {
   const msg = buf.toString();
   const sub = topic.slice(base.length + 1);
   if (sub === 'sensor/data') {
+    devSeen = true; setPill('devPill', 'ok', 'ESP32 online');
     try { handleData(JSON.parse(msg)); } catch (e) { console.error(e); }
+  } else if (sub === 'res/state') {
+    try { renderRes(JSON.parse(msg)); } catch (e) {}
+  } else if (sub === 'lux/state') {
+    try { renderLuxScale(JSON.parse(msg)); } catch (e) {}
+  } else if (sub === 'calib/state') {
+    try { renderCal(JSON.parse(msg)); } catch (e) {}
   } else if (sub === 'relay/state') {
     relay = msg; renderControls();
   } else if (sub === 'mode/state') {
     mode = msg; renderControls();
   } else if (sub === 'status') {
+    if (msg === 'online') devSeen = true;
     setPill('devPill', msg === 'online' ? 'ok' : 'bad', msg === 'online' ? 'ESP32 online' : 'ESP32 offline');
   } else if (sub === 'config/state') {
     try { cfg = JSON.parse(msg); renderControls(); drawChart(); } catch (e) {}
@@ -360,13 +440,20 @@ function renderControls() {
 
 /* ================= data ================= */
 function handleData(d) {
+  if (d.adc === false) {
+    if (d.relay) relay = d.relay;
+    if (d.mode) mode = d.mode;
+    $('verdict').textContent = 'ADC sensor tidak terdeteksi oleh perangkat. Periksa kabel sensor.';
+    renderControls();
+    return;
+  }
   const p = d.photodiode, l = d.ldr;
   if (d.relay) relay = d.relay;
   if (d.mode) mode = d.mode;
 
   hist.push({ t: Date.now(), pd: p.pct, ldr: l.pct });
   if (hist.length > MAX) hist.shift();
-  logRows.push([new Date().toISOString(), p.mv, p.pct, p.sd, l.mv, l.pct, l.sd, d.relay, d.mode].join(','));
+  logRows.push([new Date().toISOString(), p.mv, p.pct, p.sd, l.mv, l.pct, l.sd, d.relay, d.mode, p.lux ?? '', l.lux ?? '', p.res ?? '', l.res ?? ''].join(','));
   sdN++; sdPd += p.sd; sdLdr += l.sd; sumDiff += Math.abs(p.pct - l.pct);
 
   $('logCount').textContent = logRows.length;
@@ -376,6 +463,17 @@ function handleData(d) {
   $('pdSd').textContent = f2(p.sd);    $('ldrSd').textContent = f2(l.sd);
   $('pdMin').textContent = f1(p.min);  $('ldrMin').textContent = f1(l.min);
   $('pdMax').textContent = f1(p.max);  $('ldrMax').textContent = f1(l.max);
+
+  // estimasi resistansi (hanya ada jika firmware mendukung dan tegangan valid)
+  $('pdRes').textContent = fOhm(p.res);   $('ldrRes').textContent = fOhm(l.res);
+  $('pdResNow').textContent = p.res !== undefined ? '· ' + fOhm(p.res) : '';
+  $('ldrResNow').textContent = l.res !== undefined ? '· ' + fOhm(l.res) : '';
+
+  // estimasi lux (hanya ada jika firmware mendukung)
+  $('pdLux').textContent = fLux(p.lux);
+  $('ldrLux').textContent = fLux(l.lux);
+  const luxVals = [p.lux, l.lux].filter(v => typeof v === 'number');
+  $('luxNow').textContent = luxVals.length ? fLux(luxVals.reduce((a, b) => a + b, 0) / luxVals.length) : '--';
 
   renderVerdict();
   renderControls();
@@ -403,7 +501,7 @@ function renderVerdict() {
 }
 
 $('btnCsv').onclick = () => {
-  const head = 'waktu,pd_mv,pd_persen,pd_noise,ldr_mv,ldr_persen,ldr_noise,relay,mode\n';
+  const head = 'waktu,pd_mv,pd_persen,pd_noise,ldr_mv,ldr_persen,ldr_noise,relay,mode,pd_lux,ldr_lux,pd_res_ohm,ldr_res_ohm\n';
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([head + logRows.join('\n')], { type: 'text/csv' }));
   a.download = 'perbandingan_sensor_cahaya.csv'; a.click();
@@ -606,6 +704,55 @@ function setLamp(on) { lampTarget = on ? 1 : 0; animateCity(); }
 
 window.addEventListener('resize', () => { drawChart(); drawCity(); });
 
+
+
+/* ================= kalibrasi & bantuan perangkat ================= */
+function renderCal(c) {
+  $('calPdDark').textContent = c.pd.dark;   $('calLdrDark').textContent = c.ldr.dark;
+  $('calPdBright').textContent = c.pd.bright; $('calLdrBright').textContent = c.ldr.bright;
+  $('calNote').textContent = !c.done
+    ? 'Belum dikalibrasi. Nilai di atas masih bawaan, jadi persen cahaya belum akurat.'
+    : (c.pd.ok && c.ldr.ok
+        ? 'Kalibrasi tersimpan di ESP32 dan tetap ada walau ESP32 dimatikan.'
+        : 'Selisih tegangan gelap dan terang terlalu kecil pada salah satu sensor. Ulangi dengan kondisi yang lebih kontras.');
+}
+document.querySelectorAll('[data-cal]').forEach(b => b.onclick = () => {
+  pub('calib/set', b.dataset.cal);
+  $('calNote').textContent = 'Perintah terkirim, menunggu konfirmasi dari ESP32...';
+});
+$('devPill').style.cursor = 'pointer';
+$('devPill').onclick = () => {
+  if ($('devPill').classList.contains('ok')) return;
+  $('devTopic').textContent = (base || $('base').value) + '/status';
+  $('dlgDevice').showModal();
+};
+$('btnDevClose').onclick = () => $('dlgDevice').close();
+
+
+/* ================= skala lux (estimasi) ================= */
+function renderLuxScale(c) {
+  $('luxDarkIn').value = c.dark; $('luxBrightIn').value = c.bright;
+  $('luxNote').textContent = `Skala tersimpan di ESP32: gelap = ${fLux(c.dark)} lux, terang = ${fLux(c.bright)} lux. Nilai di antaranya dihitung secara logaritmik dari persen cahaya, jadi tetap perkiraan.`;
+}
+$('btnLux').onclick = () => {
+  const d = parseFloat($('luxDarkIn').value), b = parseFloat($('luxBrightIn').value);
+  if (!(d >= 0.1) || !(b > d)) { $('luxNote').textContent = 'Isi lux gelap minimal 0,1 dan lux terang harus lebih besar dari lux gelap.'; return; }
+  pub('lux/set', JSON.stringify({ dark: d, bright: b }));
+  $('luxNote').textContent = 'Perintah terkirim, menunggu konfirmasi dari ESP32...';
+};
+
+
+/* ================= resistansi sensor (estimasi) ================= */
+function renderRes(c) {
+  $('rPdIn').value = +(c.pd / 1000).toFixed(3); $('rLdrIn').value = +(c.ldr / 1000).toFixed(3);
+  $('resNote').textContent = `Tersimpan di ESP32: resistor tetap photodioda ${fOhm(c.pd)}, LDR ${fOhm(c.ldr)}. Tanda "-" pada tabel berarti tegangan AO terlalu dekat 0 V atau 3,3 V sehingga hasilnya tidak bisa dipercaya.`;
+}
+$('btnRes').onclick = () => {
+  const a = parseFloat($('rPdIn').value) * 1000, b = parseFloat($('rLdrIn').value) * 1000;
+  if (!(a >= 100 && a <= 1e7 && b >= 100 && b <= 1e7)) { $('resNote').textContent = 'Isi antara 0,1 kΩ dan 10.000 kΩ untuk kedua resistor.'; return; }
+  pub('res/set', JSON.stringify({ pd: a, ldr: b }));
+  $('resNote').textContent = 'Perintah terkirim, menunggu konfirmasi dari ESP32...';
+};
 
 /* ================= PWA ================= */
 let pendingCmd = null;
