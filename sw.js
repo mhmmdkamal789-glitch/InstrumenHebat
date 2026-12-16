@@ -1,6 +1,6 @@
 /* Service worker: cache shell aplikasi agar bisa dibuka offline.
  * Data sensor tetap butuh koneksi MQTT (WebSocket tidak lewat service worker). */
-const VERSION = 'v9';
+const VERSION = 'v10';
 const SHELL_CACHE = `sensor-cahaya-shell-${VERSION}`;
 const RUNTIME_CACHE = `sensor-cahaya-runtime-${VERSION}`;
 
@@ -91,3 +91,6 @@ self.addEventListener('fetch', event => {
     );
   }
 });
+```[cite: 8]
+
+Setelah meng-upload `index.html` dan `sw.js` yang baru, lakukan *hard refresh* (`Ctrl + Shift + R`) di browser agar service worker `v10` aktif[cite: 8]. Bagaimana tampilan statistik dan grafik arus photodioda di dashboard sekarang?
