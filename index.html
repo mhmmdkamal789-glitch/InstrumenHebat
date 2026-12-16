@@ -144,6 +144,11 @@
   .gate-card .btn { width:100%; padding:11px; }
   .gate-card .btn:disabled { opacity:.6; cursor:wait; }
 
+  .sgrid { display:grid; gap:16px; grid-template-columns:1fr 1fr; }
+  @media (max-width:900px) { .sgrid { grid-template-columns:1fr; } }
+  .mini { width:100%; height:150px; display:block; }
+  .cap { color:var(--muted); font-size:13px; margin:14px 0 4px; }
+
   @media (prefers-reduced-motion:reduce) { * { transition:none !important; } }
 </style>
 </head>
@@ -189,7 +194,7 @@
     <div class="legend">
       <div class="k pd"><i></i>Photodioda <b id="pdNow">--</b><small>%</small><small id="pdResNow"></small></div>
       <div class="k ldr"><i></i>LDR <b id="ldrNow">--</b><small>%</small><small id="ldrResNow"></small></div>
-      <div class="k lx" title="Rata-rata estimasi lux dari kedua sensor">Intensitas <b id="luxNow">--</b><small>lux (estimasi)</small></div>
+      <div class="k lx" title="Estimasi lux dari sensor yang dipilih sebagai acuan (LDR atau Photodioda)"><span id="luxLabel">Intensitas LDR</span> <b id="luxNow">--</b><small>lux (estimasi)</small></div>
     </div>
     <div class="chartbox">
       <canvas id="chart"></canvas>
@@ -228,7 +233,7 @@
       <tr><td>Tegangan (mV)</td><td id="pdMv">-</td><td id="ldrMv">-</td></tr>
       <tr><td>Cahaya (%)</td><td id="pdPct">-</td><td id="ldrPct">-</td></tr>
       <tr><td>Estimasi intensitas (lux)</td><td id="pdLux">-</td><td id="ldrLux">-</td></tr>
-      <tr><td>Resistansi sensor (estimasi)</td><td id="pdRes">-</td><td id="ldrRes">-</td></tr>
+      <tr><td>Arus (photodioda) / Resistansi (LDR)</td><td id="pdRes">-</td><td id="ldrRes">-</td></tr>
       <tr><td>Noise sesaat (%)</td><td id="pdSd">-</td><td id="ldrSd">-</td></tr>
       <tr><td>Terendah (%)</td><td id="pdMin">-</td><td id="ldrMin">-</td></tr>
       <tr><td>Tertinggi (%)</td><td id="pdMax">-</td><td id="ldrMax">-</td></tr>
@@ -242,6 +247,49 @@
     <div class="row">
       <button class="btn" id="btnCsv">Unduh CSV</button>
       <button class="btn line" id="btnClear">Hapus log</button>
+    </div>
+  </section>
+  <section class="panel span2">
+    <h2>Referensi untuk error (lux meter)</h2>
+    <p class="muted" style="margin:0 0 12px;line-height:1.5">Isi lux yang terbaca di alat referensi (lux meter atau aplikasi lux di HP) pada kondisi cahaya yang sedang diuji. Error dihitung <b style="color:var(--ice)">terpisah untuk tiap sensor</b>: (lux estimasi sensor − lux referensi) ÷ lux referensi × 100%. Rata-rata dihitung sejak referensi terakhir diisi, jadi isi ulang saat kondisi cahaya berubah. Hasilnya baru bermakna setelah skala lux sensor diisi.</p>
+    <div class="row" style="align-items:flex-end">
+      <label class="numin">Lux referensi<input type="number" id="refIn" min="0.1" step="any" inputmode="decimal" placeholder="mis. 350"></label>
+      <button class="btn line" id="btnRef">Terapkan referensi</button>
+      <button class="btn line" id="btnStatsReset">Reset statistik ESP32</button>
+    </div>
+    <p class="verdict" id="refNote">Belum ada referensi. Error tampil setelah Anda mengisi lux referensi.</p>
+  </section>
+  <section class="span2">
+    <p class="muted" style="margin:0 0 12px;line-height:1.5">Statistik dihitung ESP32 sejak menyala atau sejak direset, dari pembacaan ADC sebelum filter, dan dipisah per sensor. Sumbu grafik dan satuan (V, mV, µA, kΩ, dan seterusnya) menyesuaikan data masing-masing sensor secara otomatis. Garis putus-putus amber adalah rata-rata, area samar di sekitarnya adalah ±1 standar deviasi.</p>
+    <div class="sgrid">
+      <div class="panel">
+        <h2 style="color:var(--cyan)">Photodioda</h2>
+        <table>
+          <tr><td>Rata-rata Vout</td><td id="pdVAvg">-</td></tr>
+          <tr><td>Standar deviasi tegangan</td><td id="pdVSd">-</td></tr>
+          <tr><td>Rata-rata arus</td><td id="pdXAvg">-</td></tr>
+          <tr><td>Standar deviasi arus</td><td id="pdXSd">-</td></tr>
+          <tr><td>Error vs referensi (terakhir)</td><td id="pdErr">-</td></tr>
+          <tr><td>Rata-rata error mutlak vs referensi</td><td id="pdErrAvg">-</td></tr>
+          <tr><td>Jumlah sampel statistik</td><td id="pdN">-</td></tr>
+        </table>
+        <div class="cap">Tegangan Vout</div><canvas id="pdVChart" class="mini"></canvas>
+        <div class="cap">Arus photodioda</div><canvas id="pdXChart" class="mini"></canvas>
+      </div>
+      <div class="panel">
+        <h2 style="color:var(--indigo)">LDR</h2>
+        <table>
+          <tr><td>Rata-rata Vout</td><td id="ldrVAvg">-</td></tr>
+          <tr><td>Standar deviasi tegangan</td><td id="ldrVSd">-</td></tr>
+          <tr><td>Rata-rata resistansi</td><td id="ldrXAvg">-</td></tr>
+          <tr><td>Standar deviasi resistansi</td><td id="ldrXSd">-</td></tr>
+          <tr><td>Error vs referensi (terakhir)</td><td id="ldrErr">-</td></tr>
+          <tr><td>Rata-rata error mutlak vs referensi</td><td id="ldrErrAvg">-</td></tr>
+          <tr><td>Jumlah sampel statistik</td><td id="ldrN">-</td></tr>
+        </table>
+        <div class="cap">Tegangan Vout</div><canvas id="ldrVChart" class="mini"></canvas>
+        <div class="cap">Resistansi LDR</div><canvas id="ldrXChart" class="mini"></canvas>
+      </div>
     </div>
   </section>
   <section class="panel span2">
@@ -265,24 +313,37 @@
   </section>
   <section class="panel span2">
     <h2>Skala lux (estimasi)</h2>
-    <p class="muted" style="margin:0 0 12px;line-height:1.5">Modul LDR dan photodioda bukan lux meter, jadi angka lux di dashboard adalah <b style="color:var(--ice)">estimasi</b> dari persen cahaya. Agar mendekati kenyataan, ukur cahaya di dekat sensor dengan lux meter (misalnya aplikasi lux di HP) lalu isi di sini.</p>
+    <p class="muted" style="margin:0 0 12px;line-height:1.5">Modul LDR dan photodioda bukan lux meter, jadi angka lux di dashboard adalah <b style="color:var(--ice)">estimasi</b> dari persen cahaya. Skala tiap sensor <b style="color:var(--ice)">terpisah</b>: mengubah skala LDR tidak memengaruhi photodioda, begitu juga sebaliknya.</p>
     <ol class="muted" style="margin:0 0 14px;padding-left:20px;line-height:1.7">
       <li>Lakukan dulu kalibrasi gelap dan terang di panel Kalibrasi sensor.</li>
-      <li>Pada kondisi gelap yang sama, ukur lux dengan alat referensi dan isi <b style="color:var(--ice)">Lux saat gelap</b>.</li>
-      <li>Pada kondisi terang yang sama, ukur lux dan isi <b style="color:var(--ice)">Lux saat terang</b>, lalu simpan.</li>
+      <li>Pada kondisi gelap yang sama, ukur lux dengan alat referensi (misalnya aplikasi lux di HP) di dekat sensor, lalu isi <b style="color:var(--ice)">gelap</b>.</li>
+      <li>Pada kondisi terang yang sama, ukur lux dan isi <b style="color:var(--ice)">terang</b>, lalu tekan simpan pada sensor yang bersangkutan.</li>
     </ol>
-    <div class="row" style="align-items:flex-end;margin-bottom:14px">
-      <label class="numin">Lux saat gelap<input type="number" id="luxDarkIn" min="0.1" step="any" value="1" inputmode="decimal"></label>
-      <label class="numin">Lux saat terang<input type="number" id="luxBrightIn" min="1" step="any" value="1000" inputmode="decimal"></label>
-      <button class="btn line" id="btnLux">Simpan skala lux</button>
+    <div class="row" style="align-items:flex-start;gap:28px;margin-bottom:14px">
+      <div>
+        <div style="color:var(--cyan);font:600 16px var(--disp);margin-bottom:8px">Photodioda</div>
+        <div class="row" style="align-items:flex-end">
+          <label class="numin">Lux saat gelap<input type="number" id="luxPdDark" min="0.1" step="any" value="1" inputmode="decimal"></label>
+          <label class="numin">Lux saat terang<input type="number" id="luxPdBright" min="1" step="any" value="1000" inputmode="decimal"></label>
+        </div>
+        <button class="btn line" id="btnLuxPd" style="margin-top:10px">Simpan skala photodioda</button>
+      </div>
+      <div>
+        <div style="color:var(--indigo);font:600 16px var(--disp);margin-bottom:8px">LDR</div>
+        <div class="row" style="align-items:flex-end">
+          <label class="numin">Lux saat gelap<input type="number" id="luxLdrDark" min="0.1" step="any" value="1" inputmode="decimal"></label>
+          <label class="numin">Lux saat terang<input type="number" id="luxLdrBright" min="1" step="any" value="1000" inputmode="decimal"></label>
+        </div>
+        <button class="btn line" id="btnLuxLdr" style="margin-top:10px">Simpan skala LDR</button>
+      </div>
     </div>
     <p class="verdict" id="luxNote">Menunggu data skala lux dari ESP32. Jika tidak muncul, firmware ESP32 belum versi yang mendukung lux.</p>
   </section>
   <section class="panel span2">
-    <h2>Resistansi sensor (estimasi)</h2>
-    <p class="muted" style="margin:0 0 12px;line-height:1.5">Modul sensor berisi pembagi tegangan: sensor dan sebuah <b style="color:var(--ice)">resistor tetap</b>. Resistansi sensor dihitung dari tegangan keluaran (AO) dan nilai resistor tetap itu, jadi hasilnya hanya sebagus nilai yang Anda isi di sini. Pada kebanyakan modul nilainya 10 kΩ (tertulis <i>103</i> pada resistor kecil di modul). Photodioda ditampilkan sebagai resistansi ekuivalen, bukan sifat aslinya.</p>
+    <h2>Resistansi LDR dan arus photodioda (estimasi)</h2>
+    <p class="muted" style="margin:0 0 12px;line-height:1.5">Modul sensor berisi sebuah <b style="color:var(--ice)">resistor tetap</b>. Resistansi LDR dihitung dari tegangan keluaran (AO) dan resistor itu. Arus photodioda adalah arus yang mengalir lewat resistor beban modul: <i>I = ΔV ÷ R</i>. Hasil keduanya hanya sebagus nilai resistor yang Anda isi di sini. Pada kebanyakan modul nilainya 10 kΩ (tertulis <i>103</i> pada resistor kecil di modul).</p>
     <div class="row" style="align-items:flex-end;margin-bottom:14px">
-      <label class="numin">Resistor tetap photodioda (kΩ)<input type="number" id="rPdIn" min="0.1" max="10000" step="any" value="10" inputmode="decimal"></label>
+      <label class="numin">Resistor beban photodioda (kΩ)<input type="number" id="rPdIn" min="0.1" max="10000" step="any" value="10" inputmode="decimal"></label>
       <label class="numin">Resistor tetap LDR (kΩ)<input type="number" id="rLdrIn" min="0.1" max="10000" step="any" value="10" inputmode="decimal"></label>
       <button class="btn line" id="btnRes">Simpan</button>
     </div>
@@ -341,6 +402,31 @@ const fLux = v => (v === undefined || v === null || isNaN(v)) ? '-' : (v < 10 ? 
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /* ================= state ================= */
+/* ===== satuan dan rentang otomatis (menyesuaikan data tiap sensor) ===== */
+const UNITS = {
+  volt: [['V', 1000], ['mV', 1], ['µV', 1e-3]],                              // nilai disimpan dalam mV
+  amp:  [['A', 1e6], ['mA', 1e3], ['µA', 1], ['nA', 1e-3], ['pA', 1e-6]],    // nilai disimpan dalam µA
+  ohm:  [['MΩ', 1e6], ['kΩ', 1e3], ['Ω', 1], ['mΩ', 1e-3]]                  // nilai disimpan dalam Ω
+};
+const isNum = v => typeof v === 'number' && isFinite(v);
+function pickUnit(maxAbs, kind) {
+  const t = UNITS[kind];
+  if (!(maxAbs > 0)) return t.find(u => u[1] === 1) || t[0];
+  return t.find(u => maxAbs >= u[1]) || t[t.length - 1];
+}
+function fSI(v, kind) {
+  if (!isNum(v)) return '-';
+  const u = pickUnit(Math.abs(v), kind);
+  return (v / u[1]).toLocaleString('id-ID', { minimumSignificantDigits: 4, maximumSignificantDigits: 4 }) + ' ' + u[0];
+}
+const fSigned = v => (v >= 0 ? '+' : '') + v.toLocaleString('id-ID', { maximumFractionDigits: 1 });
+
+let statsData = {};          // dari topik sensor/stats (dihitung ESP32)
+let refLux = null;           // lux dari alat referensi
+const newErr = () => ({ pd: { n: 0, sumAbs: 0, last: null }, ldr: { n: 0, sumAbs: 0, last: null } });
+let errAcc = newErr();
+const errOf = lux => (isNum(lux) && refLux > 0) ? (lux - refLux) / refLux * 100 : null;
+
 const MAX = 300;
 const hist = [], logRows = [];
 let sdN = 0, sdPd = 0, sdLdr = 0, sumDiff = 0;
@@ -348,6 +434,7 @@ let cfg = { source: 'ldr', threshold: 30, hysteresis: 5 };
 let relay = '?', mode = '?';
 let client = null, base = '', hoverIdx = -1;
 let devSeen = false, devTimer = 0;
+let lastLux = {};
 
 /* ================= settings ================= */
 const KEY = 'cyber-light-dashboard';
@@ -396,6 +483,8 @@ function onMessage(topic, buf) {
   if (sub === 'sensor/data') {
     devSeen = true; setPill('devPill', 'ok', 'ESP32 online');
     try { handleData(JSON.parse(msg)); } catch (e) { console.error(e); }
+  } else if (sub === 'sensor/stats') {
+    try { statsData = JSON.parse(msg); renderSensorPanels(); } catch (e) {}
   } else if (sub === 'res/state') {
     try { renderRes(JSON.parse(msg)); } catch (e) {}
   } else if (sub === 'lux/state') {
@@ -436,6 +525,7 @@ function renderControls() {
   $('threshold').style.setProperty('--p', cfg.threshold + '%');
   $('hysteresis').style.setProperty('--p', (cfg.hysteresis / 30 * 100) + '%');
   setLamp(on);
+  renderLuxNow();
 }
 
 /* ================= data ================= */
@@ -451,9 +541,13 @@ function handleData(d) {
   if (d.relay) relay = d.relay;
   if (d.mode) mode = d.mode;
 
-  hist.push({ t: Date.now(), pd: p.pct, ldr: l.pct });
+  hist.push({ t: Date.now(), pd: p.pct, ldr: l.pct, pdMv: p.mv, ldrMv: l.mv, pdCur: p.cur, ldrRes: l.res });
   if (hist.length > MAX) hist.shift();
-  logRows.push([new Date().toISOString(), p.mv, p.pct, p.sd, l.mv, l.pct, l.sd, d.relay, d.mode, p.lux ?? '', l.lux ?? '', p.res ?? '', l.res ?? ''].join(','));
+  const ePd = errOf(p.lux), eLdr = errOf(l.lux);
+  logRows.push([new Date().toISOString(), p.mv, p.pct, p.sd, l.mv, l.pct, l.sd, d.relay, d.mode, p.lux ?? '', l.lux ?? '', p.cur ?? '', l.res ?? '',
+                refLux ?? '', ePd === null ? '' : ePd.toFixed(2), eLdr === null ? '' : eLdr.toFixed(2)].join(','));
+  if (ePd !== null) { errAcc.pd.n++;  errAcc.pd.sumAbs += Math.abs(ePd);  errAcc.pd.last = ePd; }
+  if (eLdr !== null) { errAcc.ldr.n++; errAcc.ldr.sumAbs += Math.abs(eLdr); errAcc.ldr.last = eLdr; }
   sdN++; sdPd += p.sd; sdLdr += l.sd; sumDiff += Math.abs(p.pct - l.pct);
 
   $('logCount').textContent = logRows.length;
@@ -465,18 +559,19 @@ function handleData(d) {
   $('pdMax').textContent = f1(p.max);  $('ldrMax').textContent = f1(l.max);
 
   // estimasi resistansi (hanya ada jika firmware mendukung dan tegangan valid)
-  $('pdRes').textContent = fOhm(p.res);   $('ldrRes').textContent = fOhm(l.res);
-  $('pdResNow').textContent = p.res !== undefined ? '· ' + fOhm(p.res) : '';
-  $('ldrResNow').textContent = l.res !== undefined ? '· ' + fOhm(l.res) : '';
+  $('pdRes').textContent = fSI(p.cur, 'amp');   $('ldrRes').textContent = fSI(l.res, 'ohm');
+  $('pdResNow').textContent = isNum(p.cur) ? '· ' + fSI(p.cur, 'amp') : '';
+  $('ldrResNow').textContent = isNum(l.res) ? '· ' + fSI(l.res, 'ohm') : '';
 
   // estimasi lux (hanya ada jika firmware mendukung)
   $('pdLux').textContent = fLux(p.lux);
   $('ldrLux').textContent = fLux(l.lux);
-  const luxVals = [p.lux, l.lux].filter(v => typeof v === 'number');
-  $('luxNow').textContent = luxVals.length ? fLux(luxVals.reduce((a, b) => a + b, 0) / luxVals.length) : '--';
+  lastLux = { pd: p.lux, ldr: l.lux };
+  renderLuxNow();
 
   renderVerdict();
   renderControls();
+  renderSensorPanels();
   setLight((p.pct + l.pct) / 2);
   drawChart();
 }
@@ -501,7 +596,7 @@ function renderVerdict() {
 }
 
 $('btnCsv').onclick = () => {
-  const head = 'waktu,pd_mv,pd_persen,pd_noise,ldr_mv,ldr_persen,ldr_noise,relay,mode,pd_lux,ldr_lux,pd_res_ohm,ldr_res_ohm\n';
+  const head = 'waktu,pd_mv,pd_persen,pd_noise,ldr_mv,ldr_persen,ldr_noise,relay,mode,pd_lux,ldr_lux,pd_arus_uA,ldr_res_ohm,lux_referensi,pd_error_persen,ldr_error_persen\n';
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([head + logRows.join('\n')], { type: 'text/csv' }));
   a.download = 'perbandingan_sensor_cahaya.csv'; a.click();
@@ -510,7 +605,9 @@ $('btnClear').onclick = () => {
   logRows.length = 0; hist.length = 0; sdN = 0; sdPd = 0; sdLdr = 0; sumDiff = 0;
   $('logCount').textContent = 0;
   $('verdict').textContent = 'Log dihapus. Kesimpulan muncul lagi setelah 10 pembacaan.';
+  errAcc = newErr();
   drawChart();
+  renderSensorPanels();
 };
 
 /* ================= chart ================= */
@@ -702,7 +799,7 @@ function animateCity() {
 function setLight(v) { lightTarget = clamp(v, 0, 100); animateCity(); }
 function setLamp(on) { lampTarget = on ? 1 : 0; animateCity(); }
 
-window.addEventListener('resize', () => { drawChart(); drawCity(); });
+window.addEventListener('resize', () => { drawChart(); drawCity(); renderSensorPanels(); });
 
 
 
@@ -731,27 +828,133 @@ $('btnDevClose').onclick = () => $('dlgDevice').close();
 
 /* ================= skala lux (estimasi) ================= */
 function renderLuxScale(c) {
-  $('luxDarkIn').value = c.dark; $('luxBrightIn').value = c.bright;
-  $('luxNote').textContent = `Skala tersimpan di ESP32: gelap = ${fLux(c.dark)} lux, terang = ${fLux(c.bright)} lux. Nilai di antaranya dihitung secara logaritmik dari persen cahaya, jadi tetap perkiraan.`;
+  // format baru: {pd:{dark,bright}, ldr:{dark,bright}}; format lama (satu skala): {dark,bright}
+  const pd = c.pd || c, ldr = c.ldr || c;
+  $('luxPdDark').value = pd.dark;   $('luxPdBright').value = pd.bright;
+  $('luxLdrDark').value = ldr.dark; $('luxLdrBright').value = ldr.bright;
+  $('luxNote').textContent = `Tersimpan di ESP32. Photodioda: ${fLux(pd.dark)} sampai ${fLux(pd.bright)} lux. LDR: ${fLux(ldr.dark)} sampai ${fLux(ldr.bright)} lux. Nilai di antaranya dihitung secara logaritmik dari persen cahaya, jadi tetap perkiraan.`;
 }
-$('btnLux').onclick = () => {
-  const d = parseFloat($('luxDarkIn').value), b = parseFloat($('luxBrightIn').value);
+function saveLuxScale(key, darkId, brightId) {
+  const d = parseFloat($(darkId).value), b = parseFloat($(brightId).value);
   if (!(d >= 0.1) || !(b > d)) { $('luxNote').textContent = 'Isi lux gelap minimal 0,1 dan lux terang harus lebih besar dari lux gelap.'; return; }
-  pub('lux/set', JSON.stringify({ dark: d, bright: b }));
+  pub('lux/set', JSON.stringify({ [key]: { dark: d, bright: b } }));   // hanya sensor ini yang dikirim
   $('luxNote').textContent = 'Perintah terkirim, menunggu konfirmasi dari ESP32...';
-};
+}
+$('btnLuxPd').onclick = () => saveLuxScale('pd', 'luxPdDark', 'luxPdBright');
+$('btnLuxLdr').onclick = () => saveLuxScale('ldr', 'luxLdrDark', 'luxLdrBright');
 
+// indikator lux utama: hanya milik sensor yang sedang dipilih sebagai acuan
+function renderLuxNow() {
+  const isLdr = cfg.source === 'ldr';
+  const v = isLdr ? lastLux.ldr : lastLux.pd;
+  $('luxLabel').textContent = isLdr ? 'Intensitas LDR' : 'Intensitas Photodioda';
+  $('luxNow').textContent = typeof v === 'number' ? fLux(v) : '--';
+}
 
 /* ================= resistansi sensor (estimasi) ================= */
 function renderRes(c) {
   $('rPdIn').value = +(c.pd / 1000).toFixed(3); $('rLdrIn').value = +(c.ldr / 1000).toFixed(3);
-  $('resNote').textContent = `Tersimpan di ESP32: resistor tetap photodioda ${fOhm(c.pd)}, LDR ${fOhm(c.ldr)}. Tanda "-" pada tabel berarti tegangan AO terlalu dekat 0 V atau 3,3 V sehingga hasilnya tidak bisa dipercaya.`;
+  $('resNote').textContent = `Tersimpan di ESP32: resistor beban photodioda ${fOhm(c.pd)}, resistor tetap LDR ${fOhm(c.ldr)}. Tanda "-" pada tabel berarti tegangan AO terlalu dekat 0 V atau 3,3 V sehingga hasilnya tidak bisa dipercaya.`;
 }
 $('btnRes').onclick = () => {
   const a = parseFloat($('rPdIn').value) * 1000, b = parseFloat($('rLdrIn').value) * 1000;
   if (!(a >= 100 && a <= 1e7 && b >= 100 && b <= 1e7)) { $('resNote').textContent = 'Isi antara 0,1 kΩ dan 10.000 kΩ untuk kedua resistor.'; return; }
   pub('res/set', JSON.stringify({ pd: a, ldr: b }));
   $('resNote').textContent = 'Perintah terkirim, menunggu konfirmasi dari ESP32...';
+};
+
+
+/* ================= statistik per sensor + grafik rentang otomatis ================= */
+function niceStep(range, ticks) {
+  const raw = range / ticks, pow = Math.pow(10, Math.floor(Math.log10(raw))), f = raw / pow;
+  return (f < 1.5 ? 1 : f < 3.5 ? 2 : f < 7.5 ? 5 : 10) * pow;
+}
+
+// Rentang sumbu Y dan satuannya dihitung dari data sensor itu sendiri (bukan angka tetap).
+function drawAuto(id, key, kind, color, mean, sd) {
+  const c = $(id); if (!c) return;
+  const dpr = window.devicePixelRatio || 1, W = c.clientWidth, H = c.clientHeight;
+  if (!W || !H) return;
+  c.width = W * dpr; c.height = H * dpr;
+  const g = c.getContext('2d'); g.scale(dpr, dpr);
+  g.font = '12px Barlow, sans-serif';
+  const vals = hist.map(h => h[key]);
+  const nums = vals.filter(isNum);
+  if (nums.length < 2) {
+    g.fillStyle = C.txt; g.textAlign = 'center'; g.fillText('Menunggu data dari sensor ini...', W / 2, H / 2);
+    return;
+  }
+  let lo = Math.min(...nums), hi = Math.max(...nums);
+  if (hi - lo < 1e-12) { const pad = Math.abs(hi) * 0.01 || 1; lo -= pad; hi += pad; }
+  else { const pad = (hi - lo) * 0.12; lo -= pad; hi += pad; }
+  const step = niceStep(hi - lo, 4);
+  lo = Math.floor(lo / step) * step; hi = Math.ceil(hi / step) * step;
+  const u = pickUnit(Math.max(Math.abs(lo), Math.abs(hi)), kind);
+
+  const L = 56, R = 8, T = 18, B = 6, pw = W - L - R, ph = H - T - B;
+  const X = i => L + pw * ((MAX - vals.length + i) / (MAX - 1));
+  const Y = v => T + ph * (1 - (v - lo) / (hi - lo));
+
+  g.lineWidth = 1; g.strokeStyle = C.grid; g.fillStyle = C.txt; g.textAlign = 'right';
+  const nT = Math.round((hi - lo) / step);
+  for (let k = 0; k <= nT; k++) {
+    const v = lo + k * step;
+    g.beginPath(); g.moveTo(L, Y(v) + .5); g.lineTo(W - R, Y(v) + .5); g.stroke();
+    g.fillText(Number((v / u[1]).toPrecision(6)).toLocaleString('id-ID', { maximumFractionDigits: 3 }), L - 6, Y(v) + 4);
+  }
+  g.textAlign = 'left'; g.fillStyle = color; g.fillText(u[0], 2, 11);   // satuan sumbu
+
+  if (isNum(mean) && mean >= lo && mean <= hi) {
+    if (isNum(sd) && sd > 0) {
+      const y1 = Y(Math.min(hi, mean + sd)), y2 = Y(Math.max(lo, mean - sd));
+      g.fillStyle = 'rgba(255,180,84,.10)'; g.fillRect(L, y1, pw, y2 - y1);
+    }
+    g.strokeStyle = 'rgba(255,180,84,.75)'; g.setLineDash([5, 4]);
+    g.beginPath(); g.moveTo(L, Y(mean)); g.lineTo(W - R, Y(mean)); g.stroke(); g.setLineDash([]);
+  }
+
+  g.save(); g.strokeStyle = color; g.lineWidth = 2; g.lineJoin = 'round'; g.shadowColor = color; g.shadowBlur = 6;
+  g.beginPath(); let pen = false;
+  vals.forEach((v, i) => {
+    if (!isNum(v)) { pen = false; return; }
+    pen ? g.lineTo(X(i), Y(v)) : g.moveTo(X(i), Y(v)); pen = true;
+  });
+  g.stroke(); g.restore();
+}
+
+function renderSensorPanels() {
+  const P = (statsData && statsData.photodiode) || {}, Ld = (statsData && statsData.ldr) || {};
+  $('pdVAvg').textContent = fSI(P.mv_avg, 'volt');   $('pdVSd').textContent = fSI(P.mv_sd, 'volt');
+  $('pdXAvg').textContent = fSI(P.cur_avg, 'amp');   $('pdXSd').textContent = fSI(P.cur_sd, 'amp');
+  $('pdN').textContent = isNum(P.n) ? P.n.toLocaleString('id-ID') : '-';
+  $('ldrVAvg').textContent = fSI(Ld.mv_avg, 'volt'); $('ldrVSd').textContent = fSI(Ld.mv_sd, 'volt');
+  $('ldrXAvg').textContent = fSI(Ld.res_avg, 'ohm'); $('ldrXSd').textContent = fSI(Ld.res_sd, 'ohm');
+  $('ldrN').textContent = isNum(Ld.n) ? Ld.n.toLocaleString('id-ID') : '-';
+
+  ['pd', 'ldr'].forEach(k => {
+    const e = errAcc[k];
+    $(k + 'Err').textContent = e.n ? fSigned(e.last) + ' %' : '-';
+    $(k + 'ErrAvg').textContent = e.n ? (e.sumAbs / e.n).toLocaleString('id-ID', { maximumFractionDigits: 1 }) + ' %' : '-';
+  });
+
+  drawAuto('pdVChart', 'pdMv', 'volt', C.pd, P.mv_avg, P.mv_sd);
+  drawAuto('pdXChart', 'pdCur', 'amp', C.pd, P.cur_avg, P.cur_sd);
+  drawAuto('ldrVChart', 'ldrMv', 'volt', C.ldr, Ld.mv_avg, Ld.mv_sd);
+  drawAuto('ldrXChart', 'ldrRes', 'ohm', C.ldr, Ld.res_avg, Ld.res_sd);
+}
+
+$('btnRef').onclick = () => {
+  const v = parseFloat($('refIn').value);
+  if (!(v > 0)) { $('refNote').textContent = 'Isi lux referensi dengan angka lebih dari 0.'; return; }
+  refLux = v; errAcc = newErr();
+  $('refNote').textContent = `Referensi ${v.toLocaleString('id-ID')} lux diterapkan. Error tiap sensor dihitung terpisah dan rata-ratanya dimulai dari nol.`;
+  renderSensorPanels();
+};
+$('btnStatsReset').onclick = () => {
+  pub('stats/set', 'reset');
+  statsData = {}; errAcc = newErr();
+  $('refNote').textContent = 'Statistik di ESP32 direset. Rata-rata dan standar deviasi mulai dihitung dari awal.';
+  renderSensorPanels();
 };
 
 /* ================= PWA ================= */
@@ -865,6 +1068,7 @@ function start() {
   renderControls();
   drawChart();
   drawCity();
+  renderSensorPanels();
   connect();
 }
 
